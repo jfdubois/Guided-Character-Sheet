@@ -23,6 +23,13 @@ describe('bounded harness filters', () => {
     expect(enumerateExhaustiveTriples(['2014'],{'2014':{species,classes,backgrounds}})).toMatchObject([{scenarioId:'2014-human-fighter-acolyte',ruleset:'2014'}]);
     expect(enumerateExhaustiveTriples([],{})).toEqual([]);
   });
+  it('filters a single manual-selection tuple without crossing rulesets', () => {
+    const species = [{sourcePath:'s',id:'s1',identifier:'human',name:'Human'}];
+    const classes = [{sourcePath:'c',id:'c1',identifier:'fighter',name:'Fighter',ruleset:'2014' as const}];
+    const backgrounds = [{sourcePath:'b',id:'b1',identifier:'acolyte',name:'Acolyte'}];
+    expect(enumerateExhaustiveTriples(['2014'],{'2014':{species,classes,backgrounds}},undefined,{species:'human',classPath:'fighter',background:'acolyte'})).toHaveLength(1);
+    expect(enumerateExhaustiveTriples(['2024'],{'2014':{species,classes,backgrounds}},undefined,{species:'human',classPath:'fighter',background:'acolyte'})).toEqual([]);
+  });
   it('matches inventory by exact stable identity fields', () => {
     const option = { sourcePath: 'packs/_source/races/human.yml', id: 'abc', identifier: 'human', name: 'Human' };
     expect(optionMatchesIdentity(option, option.sourcePath)).toBe(true);

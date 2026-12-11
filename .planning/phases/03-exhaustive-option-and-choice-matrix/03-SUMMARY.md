@@ -20,6 +20,7 @@
 - All 2014 and all 2024 source classes passed the level 1–20 projection audit from the pinned Test Vault snapshot after adding support for the source's floor-half-level preparation formula. These remain class progression reports, not completed character JSON.
 - Selected-seed progression audits now also write parsed level-specific character-document projections and readiness diagnostics. The selected-profile path rebuilds class configuration at each level and supplies deterministic valid answers for newly eligible class prompts, including ability score improvements.
 - The 2014 Fighter seed replay passed readiness through levels 1–20. The 2024 Fighter exposed unresolved source dependencies on its level-3 advancement, retained as actionable diagnostics rather than a success. Neither profile's projections are represented as finalized characters because hit-point history is not generated.
+- Added a filtered `choices` mode that catalogs production species/class/background prompts, selectable source options, spell options, and equipment branches for one exact tuple. It is an inspection artifact; alternate branch replay remains open.
 
 ## Remaining
 

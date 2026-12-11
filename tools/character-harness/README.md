@@ -54,6 +54,17 @@ Each tuple gets a coverage row and, when production configuration and readiness 
 
 Exhaustive generation currently chooses one deterministic first-valid path through each creation prompt. It does not yet enumerate every alternate branch of multi-select prompts, equipment alternatives, subclass choices, or spell choices; therefore a successful tuple is evidence for that candidate path, not proof that every character configuration for those options works. The entire matrix was not run during harness development. The current Test Vault inventory dry run enumerated 780 tuples (108 for 2014 and 672 for 2024).
 
+Inspect the production choice prompts for one exact tuple before asking the harness to generate its candidate:
+
+```sh
+npm run character-harness -- --mode choices --ruleset 2024 \
+  --species packs/_source/origins24/species/human.yml \
+  --class packs/_source/classes24/fighter/fighter.yml \
+  --background packs/_source/origins24/backgrounds/soldier.yml
+```
+
+This writes `choices.json` with source-backed species, class, background, spell, and equipment choices and their available options. The mode requires exactly one ruleset/species/class/background tuple. Listed options are discovered, not yet each generated; use the catalog to review coverage and diagnostics while choice-branch replay is completed.
+
 ## Level progression
 
 Audit every class in both source rulesets, or narrow to one ruleset. To audit a selected seed profile instead, pass its `--scenario`:
