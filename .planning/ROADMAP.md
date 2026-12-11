@@ -8,7 +8,7 @@ Build a companion harness that first generates one real character document throu
 
 - [x] **Phase 1: End-to-end seed run** - Replay manual selections without Obsidian, using the Test Vault's downloaded source baseline, and generate deterministic character JSON through production logic.
 - [x] **Phase 2: Option inventory and bounded outputs** - Enumerate 2014/2024 options and produce reviewable JSON for selectable bounded scenarios.
-- [ ] **Phase 3: Exhaustive option and choice matrix** - Enumerate ruleset-safe species/class/background tuples, then expand to every source-defined creation-choice branch.
+- [ ] **Phase 3: Exhaustive option and choice matrix** - Enumerate ruleset-safe species/class/background tuples, then expand to every source-defined creation-choice branch. Conditional parent-aware Cartesian coverage and reliable outcome classification remain open.
 - [ ] **Phase 4: Level 1–20 progression checks** - Evaluate each generated scenario by level, emit validated level JSON when supported, and report source-backed eligibility gaps.
 - [ ] **Phase 5: Analysis and feedback outputs** - Deliver deterministic machine-readable and human-readable reports that feed findings into main-project fixes and regression tests.
 
@@ -62,7 +62,7 @@ Build a companion harness that first generates one real character document throu
 2. Each supported level produces a validated character projection or JSON artifact with level-specific source provenance and selections.
 3. Unsupported or invalid level results include scenario identity, target level, source references, and the failed stage.
 4. Regression checks prove source grants remain hidden below their source eligibility level and become eligible at the correct level.
-**Current delivery:** `--mode progression` audits spell-progression projection, class advancement eligibility, and per-level interactive class prompt options for levels 1–20 from a validated seed or exact source-backed tuple. `--mode progression-sweep` replays each newly available class prompt option at its source level, one option at a time. The harness emits parsed character-document projections with readiness diagnostics, not finalized level-up characters; hit-point history is not synthesized.
+**Current delivery:** `--mode progression` audits source class progression and prompt eligibility at levels 1–20 for all classes, a seed, or filtered source-backed tuple sets. Partial species/class/background filters expand within each requested ruleset, and `--max-scenarios` prevents partial tuple runs. Selected tuples are replayed through level-one creation and readiness gates before each level projection; per-level readiness and source advancement outcomes are recorded in machine and human reports. `--mode progression-sweep` replays each newly available class prompt option at its source level, one option at a time. The harness emits parsed character-document projections with readiness diagnostics, not finalized level-up characters; hit-point history is not synthesized. This work does not advance the product boundary that guided level-up follows completed level-one creation.
 **Plans:** TBD
 
 ### Phase 5: Analysis and feedback outputs
@@ -75,6 +75,7 @@ Build a companion harness that first generates one real character document throu
 2. Diagnostics identify the transformation stage and link to the authoritative source paths and identifiers without embedding bulk upstream records.
 3. Output artifacts can be reviewed to create synthetic reduced regression cases or tests against main-project adapters and JSON generation.
 4. The documented workflow distinguishes harness findings, upstream source incompatibilities, and main-project defects.
+**Current delivery:** Run manifests and human-readable summaries include ruleset counts, tuple outcomes, failure stages, affected source references, and per-level projected/readiness/unsupported counts for progression runs. Complete option/combination grouping and a documented workflow that converts a finding into a synthetic main-project regression case remain open.
 **Plans:** TBD
 
 ## Progress

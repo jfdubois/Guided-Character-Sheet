@@ -7,33 +7,33 @@
 
 ### Harness operation
 
-- [ ] **RUN-01**: A developer can run the harness from the repository without opening Obsidian or interacting with the plugin UI.
-- [ ] **RUN-02**: A developer can choose bounded selection filters for quick diagnosis and an exhaustive mode for full option coverage.
-- [ ] **RUN-03**: Each run records its ruleset, pinned Foundry system version, branch, commit, selected filters, run mode, and harness version.
-- [ ] **RUN-04**: Repeating a run against the same source revision and options produces deterministically ordered scenario identities and equivalent outputs.
-- [ ] **RUN-05**: The harness reads the currently installed Foundry source from `TEST-Vault/.obsidian/plugins/guided-character-sheet/sources/packs/_source/` and snapshot metadata from the plugin's `source-sync-manifest.json`; it fails clearly when the baseline is unavailable and does not silently use `external/foundryvtt` instead.
+- [x] **RUN-01**: A developer can run the harness from the repository without opening Obsidian or interacting with the plugin UI.
+- [x] **RUN-02**: A developer can choose bounded selection filters for quick diagnosis and an exhaustive mode for full option coverage.
+- [x] **RUN-03**: Each run records its ruleset, pinned Foundry system version, branch, commit, selected filters, run mode, and harness version.
+- [x] **RUN-04**: Repeating a run against the same source revision and options produces deterministically ordered scenario identities and equivalent outputs.
+- [x] **RUN-05**: The harness reads the currently installed Foundry source from `TEST-Vault/.obsidian/plugins/guided-character-sheet/sources/packs/_source/` and snapshot metadata from the plugin's `source-sync-manifest.json`; it fails clearly when the baseline is unavailable and does not silently use `external/foundryvtt` instead.
 
 ### Option and choice coverage
 
-- [ ] **COV-01**: The harness inventories every supported 2014 and 2024 species, class, and background exposed by the main project's source catalog over the Test Vault's currently installed source tree, with stable source references.
+- [x] **COV-01**: The harness inventories every supported 2014 and 2024 species, class, and background exposed by the main project's source catalog over the Test Vault's currently installed source tree, with stable source references.
 - [ ] **COV-02**: Exhaustive mode generates every valid compatible species × class × background combination for each ruleset, while never mixing 2014 and 2024 options.
 - [ ] **COV-03**: Exhaustive mode can enumerate source-defined character-creation choice branches for a scenario, including choices needed to finalize the generated character JSON.
 - [ ] **COV-04**: Coverage output distinguishes discovered options, generated scenarios, rejected/incompatible combinations, unsupported choices, and failed generation; every omission has an actionable reason.
-- [ ] **SIM-01**: A scenario replays the manual creation sequence—select ruleset, species, class, background, then required choices—through the same production configuration and validation logic used by the UI, without opening Obsidian.
+- [x] **SIM-01**: A scenario replays the manual creation sequence—select ruleset, species, class, background, then required choices—through the same production configuration and validation logic used by the UI, without opening Obsidian.
 
 ### Character generation and progression
 
-- [ ] **GEN-01**: Each supported scenario is driven through the main project's existing source readers, configuration builders, validation, and character-document generation path rather than a parallel harness-only character schema.
-- [ ] **GEN-02**: Generated JSON preserves the ruleset, Foundry provenance, selected species/class/background references, configured choices, and schema required by downstream main-project sheet projections.
+- [x] **GEN-01**: Each supported scenario is driven through the main project's existing source readers, configuration builders, validation, and character-document generation path rather than a parallel harness-only character schema.
+- [x] **GEN-02**: Generated JSON preserves the ruleset, Foundry provenance, selected species/class/background references, configured choices, and schema required by downstream main-project sheet projections.
 - [ ] **LVL-01**: The harness can evaluate each generated scenario at every level from 1 through 20 when the main project's source-backed progression logic supports that level.
 - [ ] **LVL-02**: A level that cannot be generated or validated is reported with the character scenario, target level, source references, and diagnostic; unsupported behavior is never represented as a successful projection.
 - [ ] **LVL-03**: Level checks verify source-defined feature and advancement eligibility boundaries, including that grants do not appear before their source level.
 
 ### Review outputs and feedback
 
-- [ ] **OUT-01**: Every run writes reviewable character JSON files for generated scenarios, organized so a developer can locate them by ruleset, selected options, and level.
+- [x] **OUT-01**: Every run writes reviewable character JSON files for generated scenarios, organized so a developer can locate them by ruleset, selected options, and level.
 - [ ] **OUT-02**: Every run writes machine-readable coverage and diagnostic output plus a human-readable summary grouped by ruleset, option, combination, level, and failure category.
-- [ ] **OUT-03**: Diagnostics include source paths and identifiers and identify the stage that failed, without copying bulk upstream source records into generated artifacts.
+- [x] **OUT-03**: Diagnostics include source paths and identifiers and identify the stage that failed, without copying bulk upstream source records into generated artifacts.
 - [ ] **OUT-04**: A developer can use failing scenarios and synthetic/reduced regression cases to feed fixes and tests back into the main plugin project.
 - [ ] **OUT-05**: Exhaustive mode is implemented and documented, but initial delivery does not require running the full Cartesian matrix.
 

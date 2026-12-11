@@ -89,7 +89,7 @@ The dry run writes `choices.json` with each prompt dimension and the total produ
 
 ## Level progression
 
-Audit every class in both source rulesets, or narrow to one ruleset. To audit a selected seed profile instead, pass its `--scenario`:
+Audit every class in both source rulesets, or narrow to one ruleset. To audit source-backed tuples, pass any combination of species, class, and background filters. Omitted tuple dimensions expand across all supported options in the selected ruleset(s); without `--ruleset`, the two source families remain separate. A cap prevents unexpectedly large tuple runs:
 
 ```sh
 npm run character-harness -- --mode progression
@@ -99,9 +99,11 @@ npm run character-harness -- --mode progression --ruleset 2014 \
   --species packs/_source/races/human/human.yml \
   --class packs/_source/classes/fighter.yml \
   --background packs/_source/backgrounds/acolyte.yml
+npm run character-harness -- --mode progression --ruleset 2024 \
+  --class packs/_source/classes24/fighter/fighter.yml --max-scenarios 100
 ```
 
-The all-class command writes one report per class at `progression/<ruleset>/<class>.json`, including class spell progression, source advancement eligibility, support status, and diagnostics for each level. Each level also lists the interactive class prompt kinds, choice counts, and source-backed options currently exposed by the production class configuration. For a selected seed or exact source-backed species/class/background tuple, the harness first replays and validates level-one creation, then writes `progression/<scenario>/levels.json` plus parsed character-document projections at `progression/<scenario>/levels/level-NN.json`, using that profile's ability scores. Newly available class prompts are answered with deterministic source-backed candidates where the production configuration exposes their options. Filtered progression requires all four exact tuple selectors together. The level reports and wrapper mark `characterJsonGenerated: false`: projections are not finalized level-up characters, and hit-point history is not generated. Per-level readiness diagnostics identify unsupported or missing selections; a level projection or the overall scenario can therefore be marked unsuccessful even when the document parses. Any unsupported projection or readiness gap returns nonzero while retaining reports.
+The all-class command writes one report per class at `progression/<ruleset>/<class>.json`, including class spell progression, source advancement eligibility, support status, and diagnostics for each level. Each level also lists the interactive class prompt kinds, choice counts, and source-backed options currently exposed by the production class configuration. For selected seed profiles or source-backed tuples, the harness first replays and validates level-one creation, then writes `progression/<scenario>/levels.json` plus parsed character-document projections at `progression/<scenario>/levels/level-NN.json`, using that profile's ability scores. Newly available class prompts are answered with deterministic source-backed candidates where the production configuration exposes their options. Tuple filters can be partial; the harness expands omitted dimensions and supports both rulesets when `--ruleset` is omitted. `--max-scenarios` defaults to 1000 for filtered tuple runs; exceeding the cap fails before progression output is generated, while `--max-scenarios 0` removes it. The level reports and wrapper mark `characterJsonGenerated: false`: projections are not finalized level-up characters, and hit-point history is not generated. Per-level readiness diagnostics identify unsupported or missing selections; a level projection or the overall scenario can therefore be marked unsuccessful even when the document parses. Any unsupported projection or readiness gap returns nonzero while retaining reports.
 
 To replay newly available class prompt options at their source levels, select any combination of species, class, and background filters. At least one filter is required unless you use a named seed scenario. Omitted selectors expand across matching source options; if no ruleset is provided, both rulesets are considered and never mixed:
 

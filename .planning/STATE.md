@@ -11,8 +11,8 @@ See: .planning/PROJECT.md (updated 2026-12-11)
 
 Phase: 3 of 5 (Exhaustive option and choice matrix)
 Plan: 1 in progress
-Status: Partial implementation; parent-aware Cartesian replay and incompatibility classification remain
-Last activity: 2026-12-11 — Progression sweep accepts partial source-option filters
+Status: Partial implementation; core 2014/2024 class progression audits now pass across levels 1–20
+Last activity: 2026-12-11 — Added partial tuple expansion, per-level outcome summaries, and real future-level choice leak validation
 
 Progress: █████░░░░░ 50%
 
@@ -47,12 +47,17 @@ Recent decisions affecting current work:
 
 ### Pending Todos
 
-None yet.
+- Complete parent-aware Cartesian generation for dependent species/background feat choices and choices gated by class selections.
+- Replace message-text tuple classification with explicit source incompatibility / unsupported / failed outcomes; record reasons for every row.
+- Run filtered 2014 and 2024 tuple progression sets with per-level readiness diagnostics; retain failures instead of implying a successful projection.
+- Complete OUT-02 grouping by option and tuple, and document how to convert a finding into a synthetic regression case.
+- Preserve the product boundary: harness level projections do not claim finalized guided level-up or synthesize hit-point history.
 
 ### Blockers/Concerns
 
 - GSD project research and roadmap agents are unavailable in this runtime; research and roadmap were prepared inline from the repository review.
 - Root `AGENTS.md` is the owner's engineering contract and must not be overwritten by generated GSD guidance.
+- The 2024 Human/Fighter/Soldier level run reaches the existing readiness gate at level 3, then correctly fails levels 3–20 because six Fighter Advancement feat UUID dependencies have no matching source records in the installed `feats24/fighting-style-feats` source set (Blind Fighting, Dueling, Interception, Protection, Thrown Weapon Fighting, Unarmed Fighting). Do not synthesize these records; resolve whether the Test Vault baseline is incomplete or the source adapter's UUID lookup is missing supported source data.
 
 ## Deferred Items
 
@@ -63,5 +68,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-12-11
-Stopped at: Phase 3 has tuple, choice-sweep, and capped Cartesian modes; parent-aware Cartesian enumeration remains outstanding. Phase 4 can emit level 1–20 document projections for named seeds or exact source-backed tuples, not finalized level-up character sheets.
+Stopped at: 2014 and 2024 class-only progression audits passed: 12 classes × 20 levels each, with no unsupported projection levels. One 2014 Human/Fighter/Acolyte tuple emitted 20 parsed, readiness-clean projection JSON files. Partial tuple filters and cap behavior are implemented. Phase 3 parent-aware Cartesian coverage and tuple classification remain incomplete; Phase 4 full tuple coverage remains to be exercised/reported, and outputs are projections rather than finalized level-up characters.
 Resume file: `.planning/phases/03-exhaustive-option-and-choice-matrix/03-01-PLAN.md`
