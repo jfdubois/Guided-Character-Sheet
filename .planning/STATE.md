@@ -12,7 +12,7 @@ See: .planning/PROJECT.md (updated 2026-12-11)
 Phase: 3 of 5 (Exhaustive option and choice matrix)
 Plan: 1 in progress
 Status: Partial implementation; parent-aware Cartesian replay and incompatibility classification remain
-Last activity: 2026-12-11 — Choice sweep enumerates dependent spells and background ability assignments
+Last activity: 2026-12-11 — Filtered progression accepts exact source-backed creation tuples
 
 Progress: █████░░░░░ 50%
 

@@ -47,6 +47,7 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
   if (mode !== 'inventory' && args.option !== undefined && mode !== 'exhaustive') runDiagnostics.push({stage:'arguments',source:'--option',message:'--option is only supported in inventory mode.'});
   if (args.ruleset !== undefined && args.ruleset !== '2014' && args.ruleset !== '2024') runDiagnostics.push({stage:'arguments',source:'--ruleset',message:`Unsupported ruleset: ${args.ruleset}`});
   if((mode==='choices'||mode==='choice-sweep'||mode==='choice-cartesian')&&(!args.ruleset||!args.species||!args.classPath||!args.background))runDiagnostics.push({stage:'arguments',source:'--ruleset/--species/--class/--background',message:`${mode} requires one ruleset, species, class, and background filter.`});
+  const hasProgressionTupleFilter=Boolean(args.species||args.classPath||args.background);if(mode==='progression'&&hasProgressionTupleFilter&&(!args.ruleset||!args.species||!args.classPath||!args.background))runDiagnostics.push({stage:'arguments',source:'--ruleset/--species/--class/--background',message:'Filtered progression requires one exact ruleset, species, class, and background tuple.'});if(mode==='progression'&&args.scenario&&hasProgressionTupleFilter)runDiagnostics.push({stage:'arguments',source:'--scenario/tuple filters',message:'Use either a seed scenario or one source-backed tuple, not both.'});
   if(args.maxScenarios!==undefined&&(!Number.isInteger(args.maxScenarios)||args.maxScenarios<0))runDiagnostics.push({stage:'arguments',source:'--max-scenarios',message:'--max-scenarios must be a non-negative integer; use 0 for no cap.'});
   if (runtime !== undefined && mode === 'inventory' && runDiagnostics.length === 0) {
     const entries: Array<{ruleset:CharacterRuleset;family:'species'|'class'|'background';option:CharacterSourceOption}> = [];
@@ -79,9 +80,10 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
     coverage=triples.map((entry)=>({scenarioId:entry.scenarioId,ruleset:entry.ruleset,species:entry.species.sourcePath,class:entry.class.sourcePath,background:entry.background.sourcePath,status:'planned'}));
     if(runDiagnostics.length===0)await writeFile(join(outputRoot,'coverage.json'),`${JSON.stringify(coverage,null,2)}\n`,'utf8');
   }
-  const selectedProfiles=mode==='inventory'||mode==='exhaustive'||mode==='choices'||mode==='choice-sweep'||mode==='choice-cartesian'||mode==='progression'&&args.scenario===undefined?[]:selectSeedProfiles(profiles,args.ruleset,args.scenario);
+  let selectedProfiles=mode==='inventory'||mode==='exhaustive'||mode==='choices'||mode==='choice-sweep'||mode==='choice-cartesian'||mode==='progression'&&args.scenario===undefined?[]:selectSeedProfiles(profiles,args.ruleset,args.scenario);
   if((mode==='seed'||mode==='bounded'||mode==='progression'&&args.scenario!==undefined)&&runDiagnostics.length===0&&selectedProfiles.length===0)runDiagnostics.push({stage:'profile-filter',source:args.scenario??args.ruleset??'filters',message:'No seed profile matched the requested selection.'});
   if(mode==='progression'&&runtime!==undefined&&runDiagnostics.length===0){
+    if(hasProgressionTupleFilter){const ruleset=args.ruleset as CharacterRuleset;const [species,classes,backgrounds]=await Promise.all([runtime.reader.listOrigins(ruleset),runtime.reader.listClasses(ruleset),runtime.reader.listBackgrounds(ruleset)]);const triples=enumerateExhaustiveTriples([ruleset],{[ruleset]:{species,classes,backgrounds}},undefined,{species:args.species,classPath:args.classPath,background:args.background});if(triples.length!==1)runDiagnostics.push({stage:'progression-filter',source:'manual-selection',message:`Expected exactly one source tuple; found ${triples.length}.`});else try{selectedProfiles=[await createCandidateProfile(triples[0]!,runtime)];}catch(error){runDiagnostics.push({stage:'progression-seed',source:`${triples[0]!.species.sourcePath}; ${triples[0]!.class.sourcePath}; ${triples[0]!.background.sourcePath}`,message:error instanceof Error?error.message:String(error)});}}
     for(const profile of selectedProfiles){
       const record:ManifestScenario={scenarioId:profile.scenarioId,ruleset:profile.ruleset,status:'failure',diagnostics:[]};
       try{
@@ -99,7 +101,7 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
       }catch(error){record.diagnostics.push({stage:'progression-audit',source:profile.class.sourcePath,message:error instanceof Error?error.message:String(error)});}
       scenarios.push(record);
     }
-    if(args.scenario===undefined){
+    if(args.scenario===undefined&&!hasProgressionTupleFilter&&runDiagnostics.length===0){
       const rulesets=args.ruleset?[args.ruleset as CharacterRuleset]:['2014','2024'] as CharacterRuleset[];
       for(const ruleset of rulesets){
         const classes=await runtime.reader.listClasses(ruleset);
