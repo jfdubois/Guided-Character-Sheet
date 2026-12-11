@@ -21,6 +21,7 @@
 - Selected-seed progression audits now also write parsed level-specific character-document projections and readiness diagnostics. The selected-profile path rebuilds class configuration at each level and supplies deterministic valid answers for newly eligible class prompts, including ability score improvements.
 - The 2014 Fighter seed replay passed readiness through levels 1–20. The 2024 Fighter exposed unresolved source dependencies on its level-3 advancement, retained as actionable diagnostics rather than a success. Neither profile's projections are represented as finalized characters because hit-point history is not generated.
 - Added a filtered `choices` mode that catalogs production species/class/background prompts, selectable source options, spell options, and equipment branches for one exact tuple. It is an inspection artifact; alternate branch replay remains open.
+- Added `choice-sweep` for one-prompt-at-a-time production replay on a filtered tuple. The 2014 Human/Fighter/Acolyte slice generated 62 branch JSON documents; one source-listed Common choice failed the production duplicate-language validator because Human already grants Common. This correctly remains a diagnosed invalid branch, not a passing candidate. Choice Cartesian interactions and equipment branch replay remain open.
 
 ## Remaining
 

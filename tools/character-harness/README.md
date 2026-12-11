@@ -65,6 +65,17 @@ npm run character-harness -- --mode choices --ruleset 2024 \
 
 This writes `choices.json` with source-backed species, class, background, spell, and equipment choices and their available options. The mode requires exactly one ruleset/species/class/background tuple. Listed options are discovered, not yet each generated; use the catalog to review coverage and diagnostics while choice-branch replay is completed.
 
+Replay each listed scalar option in isolation while leaving the other prompts at deterministic candidate answers:
+
+```sh
+npm run character-harness -- --mode choice-sweep --ruleset 2014 \
+  --species packs/_source/races/human/human.yml \
+  --class packs/_source/classes/fighter.yml \
+  --background packs/_source/backgrounds/acolyte.yml
+```
+
+The sweep writes one character JSON and manifest row per attempted branch. Multi-select prompts retain the other baseline selections, and background language choices are recalculated to avoid collisions when possible. A failed branch is preserved as a diagnostic. This is a one-prompt-at-a-time sweep, not a Cartesian product of simultaneous choices; equipment alternatives and dependent prompt interactions still need dedicated sweeps.
+
 ## Level progression
 
 Audit every class in both source rulesets, or narrow to one ruleset. To audit a selected seed profile instead, pass its `--scenario`:
