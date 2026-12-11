@@ -20,10 +20,10 @@ Build a companion harness that first generates one real character document throu
 **Depends on:** Nothing (first phase)
 **Requirements:** RUN-01, RUN-03, RUN-04, RUN-05, SIM-01, GEN-01, GEN-02
 **Success Criteria** (what must be TRUE):
-1. A documented local command runs the harness without opening the Obsidian UI.
+1. A documented local command runs the harness without opening Obsidian.
 2. A seed scenario resolves records from `TEST-Vault/.obsidian/plugins/guided-character-sheet/sources/packs/_source/`, reads snapshot provenance from the plugin manifest, and validates the resulting character document.
 3. The generated document contains the selected ruleset, Foundry provenance, and stable species/class/background references required by the main project's model.
-4. The scenario explicitly replays the UI's selection sequence: ruleset, species, class, background, and required choices, invoking production configuration and validation logic at each step.
+4. The scenario explicitly replays the plugin's manual selection sequence: ruleset, species, class, background, and required choices, invoking production configuration and validation logic at each step.
 5. Repeating the same seed run produces the same scenario identity and equivalent ordered JSON output; missing Test Vault source data produces a clear failure rather than an external-checkout fallback.
 **Plans:** TBD
 

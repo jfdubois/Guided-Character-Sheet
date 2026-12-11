@@ -6,7 +6,7 @@
 <domain>
 ## Phase Boundary
 
-Deliver a UI independent developer command that explicitly replays one complete level-one character creation path for both 2014 and 2024, using the Foundry source currently downloaded in the Obsidian Test Vault. The runner reads source provenance from the plugin's `source-sync-manifest.json`, invokes the production source/configuration/validation path, writes reviewable character JSON and a run manifest, and reports failures without using another source checkout as fallback.
+Deliver a developer command that explicitly replays one complete level-one character creation path for both 2014 and 2024 without opening Obsidian, using the Foundry source currently downloaded in the Obsidian Test Vault. The runner reads source provenance from the plugin's `source-sync-manifest.json`, invokes the production source/configuration/validation path, writes reviewable character JSON and a run manifest, and reports failures without using another source checkout as fallback.
 
 </domain>
 
@@ -20,7 +20,7 @@ Deliver a UI independent developer command that explicitly replays one complete 
 - Write a run manifest and scenario JSON under `.planning/output/<run-id>/`.
 
 ### Manual creation replay
-- Model the same sequence as the UI: choose ruleset, species, class, background, then each required choice.
+- Model the same sequence as the plugin's manual flow: choose ruleset, species, class, background, then each required choice.
 - Seed profiles provide explicit source references and explicit valid selections; do not select the first option silently.
 - Pass selections through production configuration builders and validators; do not load a finished character fixture as a substitute for the creation path.
 - Generate a complete level-one character document for each seed scenario.
@@ -70,7 +70,7 @@ Deliver a UI independent developer command that explicitly replays one complete 
 <specifics>
 ## Specific Ideas
 
-This must emulate what a user selects in the UI without opening Obsidian: ruleset first, followed by species, class, background, and all required choices. The Test Vault's currently installed source—not the separate reference checkout—is the baseline.
+This must emulate what a user selects in the plugin's manual flow without opening Obsidian: ruleset first, followed by species, class, background, and all required choices. The Test Vault's currently installed source—not the separate reference checkout—is the baseline.
 
 </specifics>
 
