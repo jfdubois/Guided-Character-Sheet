@@ -29,6 +29,7 @@
 - Progression mode now accepts one exact source-backed ruleset/species/class/background tuple in addition to named seed profiles, so any inventoried tuple can be tested through levels 1–20 without editing the seed file.
 - Progression reports now include each level's interactive class prompt kinds, counts, and resolved source-backed options from the production class configuration. The selected 2014 Fighter tuple produced all 20 projections with this prompt catalog.
 - Added capped `progression-sweep` to replay each newly available class prompt option at its source level through the production character-document parser. The 2014 Human/Fighter/Acolyte slice generated 162/162 branch documents successfully. Multi-select options are varied individually; dependent class choices and complete multi-select products remain open.
+- `progression-sweep` now accepts any combination of `--species`, `--class`, and `--background`; omitted dimensions expand across matching tuples, with one shared scenario cap and a dry-run plan. A partial 2014 Human/Fighter dry run resolved its matching tuple and emitted the plan without generating characters.
 - Added a safe-integer guard for combination estimates and documented the generation cap, output behavior, and remaining conditional-choice limits.
 
 ## Remaining

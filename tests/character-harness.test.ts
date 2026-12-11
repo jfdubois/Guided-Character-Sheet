@@ -51,6 +51,15 @@ describe('bounded harness filters', () => {
     expect(enumerateExhaustiveTriples(['2014'],{'2014':{species,classes,backgrounds}},undefined,{species:'human',classPath:'fighter',background:'acolyte'})).toHaveLength(1);
     expect(enumerateExhaustiveTriples(['2024'],{'2014':{species,classes,backgrounds}},undefined,{species:'human',classPath:'fighter',background:'acolyte'})).toEqual([]);
   });
+  it('allows any one manual-selection filter to expand the other tuple dimensions', () => {
+    const species = [{sourcePath:'s1',id:'s1',identifier:'human',name:'Human'},{sourcePath:'s2',id:'s2',identifier:'elf',name:'Elf'}];
+    const classes = [{sourcePath:'c1',id:'c1',identifier:'fighter',name:'Fighter',ruleset:'2014' as const},{sourcePath:'c2',id:'c2',identifier:'rogue',name:'Rogue',ruleset:'2014' as const}];
+    const backgrounds = [{sourcePath:'b1',id:'b1',identifier:'acolyte',name:'Acolyte'},{sourcePath:'b2',id:'b2',identifier:'sage',name:'Sage'}];
+    const families={'2014':{species,classes,backgrounds}};
+    expect(enumerateExhaustiveTriples(['2014'],families,undefined,{species:'human'})).toHaveLength(4);
+    expect(enumerateExhaustiveTriples(['2014'],families,undefined,{classPath:'fighter'})).toHaveLength(4);
+    expect(enumerateExhaustiveTriples(['2014'],families,undefined,{background:'acolyte'})).toHaveLength(4);
+  });
   it('matches inventory by exact stable identity fields', () => {
     const option = { sourcePath: 'packs/_source/races/human.yml', id: 'abc', identifier: 'human', name: 'Human' };
     expect(optionMatchesIdentity(option, option.sourcePath)).toBe(true);
