@@ -62,7 +62,7 @@ Build a companion harness that first generates one real character document throu
 2. Each supported level produces a validated character projection or JSON artifact with level-specific source provenance and selections.
 3. Unsupported or invalid level results include scenario identity, target level, source references, and the failed stage.
 4. Regression checks prove source grants remain hidden below their source eligibility level and become eligible at the correct level.
-**Current delivery:** `--mode progression` audits spell-progression projection, class advancement eligibility, and per-level interactive class prompt options for levels 1–20 from a validated seed or exact source-backed tuple. It emits parsed character-document projections with readiness diagnostics, not finalized level-up characters; hit-point history is not synthesized.
+**Current delivery:** `--mode progression` audits spell-progression projection, class advancement eligibility, and per-level interactive class prompt options for levels 1–20 from a validated seed or exact source-backed tuple. `--mode progression-sweep` replays each newly available class prompt option at its source level, one option at a time. The harness emits parsed character-document projections with readiness diagnostics, not finalized level-up characters; hit-point history is not synthesized.
 **Plans:** TBD
 
 ### Phase 5: Analysis and feedback outputs

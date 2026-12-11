@@ -102,3 +102,14 @@ npm run character-harness -- --mode progression --ruleset 2014 \
 ```
 
 The all-class command writes one report per class at `progression/<ruleset>/<class>.json`, including class spell progression, source advancement eligibility, support status, and diagnostics for each level. Each level also lists the interactive class prompt kinds, choice counts, and source-backed options currently exposed by the production class configuration. For a selected seed or exact source-backed species/class/background tuple, the harness first replays and validates level-one creation, then writes `progression/<scenario>/levels.json` plus parsed character-document projections at `progression/<scenario>/levels/level-NN.json`, using that profile's ability scores. Newly available class prompts are answered with deterministic source-backed candidates where the production configuration exposes their options. Filtered progression requires all four exact tuple selectors together. The level reports and wrapper mark `characterJsonGenerated: false`: projections are not finalized level-up characters, and hit-point history is not generated. Per-level readiness diagnostics identify unsupported or missing selections; a level projection or the overall scenario can therefore be marked unsuccessful even when the document parses. Any unsupported projection or readiness gap returns nonzero while retaining reports.
+
+To replay each newly available class prompt option at its source level for one exact tuple:
+
+```sh
+npm run character-harness -- --mode progression-sweep --ruleset 2014 --dry-run \
+  --species packs/_source/races/human/human.yml \
+  --class packs/_source/classes/fighter.yml \
+  --background packs/_source/backgrounds/acolyte.yml
+```
+
+Dry runs write `choices.json` with per-level prompt options and the branch count. Generation uses the same `--max-scenarios` cap as Cartesian mode (default 1000) and refuses partial output above the cap. Successful branches are parsed through the production character-document path and written beneath `progression-sweep/level-NN/`; each has a manifest row, and unsupported options retain their diagnostics. Multi-selects vary one option at a time while holding the other selected values at deterministic valid candidates; this sweep does not enumerate all multi-select combinations or choices gated by another class choice.
