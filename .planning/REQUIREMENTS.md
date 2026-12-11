@@ -77,8 +77,8 @@ Deferred until exhaustive v1 generation is stable.
 | LVL-03 | Phase 4 | Partial |
 | OUT-01 | Phase 2 | Complete |
 | OUT-02 | Phase 5 | Partial |
-| OUT-03 | Phase 5 | Pending |
-| OUT-04 | Phase 5 | Pending |
+| OUT-03 | Phase 5 | Complete |
+| OUT-04 | Phase 5 | Complete |
 | OUT-05 | Phase 3 | Complete |
 
 **Coverage:**
@@ -88,4 +88,4 @@ Deferred until exhaustive v1 generation is stable.
 
 ---
 *Requirements defined: 2026-12-11*
-*Last updated: 2026-12-11 after initial definition*
+*Last updated: 2026-12-11 after harness output and regression workflow updates*
