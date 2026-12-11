@@ -176,11 +176,15 @@ function isDerivedSpellOptionEligible(source: FoundrySourceReference, summary: C
 }
 
 function resolvePreparationFormula(formula: string, classIdentifier: string | undefined, targetLevel: number, context: ClassLevelProgressionContext): number | undefined {
-  const match = /^@abilities\.(str|dex|con|int|wis|cha)\.mod\s*\+\s*@classes\.([a-z0-9-]+)\.levels$/i.exec(formula.trim());
+  const value = formula.trim();
+  const linear = /^@abilities\.(str|dex|con|int|wis|cha)\.mod\s*\+\s*@classes\.([a-z0-9-]+)\.levels$/i.exec(value);
+  const flooredHalf = /^@abilities\.(str|dex|con|int|wis|cha)\.mod\s*\+\s*floor\(\s*@classes\.([a-z0-9-]+)\.levels\s*\/\s*2\s*\)$/i.exec(value);
+  const match = linear ?? flooredHalf;
   if (!match || match[2] !== classIdentifier) return undefined;
   const modifier = context.abilityModifiers?.[match[1]!.toLowerCase() as keyof NonNullable<ClassLevelProgressionContext['abilityModifiers']>];
   if (typeof modifier !== 'number' || !Number.isInteger(modifier)) return undefined;
-  const capacity = modifier + targetLevel;
+  const classLevels = flooredHalf === null ? targetLevel : Math.floor(targetLevel / 2);
+  const capacity = modifier + classLevels;
   return capacity >= 0 ? capacity : undefined;
 }
 

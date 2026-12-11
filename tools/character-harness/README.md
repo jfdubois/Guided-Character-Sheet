@@ -56,11 +56,12 @@ Exhaustive generation currently chooses one deterministic first-valid path throu
 
 ## Level progression
 
-Audit the production class-progression projection at each level from 1 through 20 for one or both seed profiles:
+Audit every class in both source rulesets, or narrow to one ruleset. To audit a selected seed profile instead, pass its `--scenario`:
 
 ```sh
 npm run character-harness -- --mode progression
+npm run character-harness -- --mode progression --ruleset 2014
 npm run character-harness -- --mode progression --scenario 2024-human-fighter-soldier-level-1
 ```
 
-The command first replays and validates the selected level-one creation profile, then writes `progression/<scenario>/levels.json` with class spell progression, eligible advancement identifiers, support status, and diagnostics per level. This is a **projection audit**, not finalized level-up character JSON: it does not invent later-level choices or hit-point history. If production source-backed logic cannot project a level, that level is marked unsupported and the run returns nonzero while retaining the report. Do not interpret projected levels as completed character sheets.
+The all-class command writes one report per class at `progression/<ruleset>/<class>.json`, including class spell progression, source advancement eligibility, support status, and diagnostics for each level. For a selected seed, the harness first replays and validates the level-one creation profile and writes `progression/<scenario>/levels.json` using that profile's ability scores. All reports mark `characterJsonGenerated: false`: this is a **projection audit**, not finalized level-up character JSON, and it does not invent later-level choices or hit-point history. If production source-backed logic cannot project a level, that level is marked unsupported and the run returns nonzero while retaining reports.

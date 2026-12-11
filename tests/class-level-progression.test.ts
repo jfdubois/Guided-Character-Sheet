@@ -76,6 +76,12 @@ describe('class level progression', () => {
     expect(result.diagnostics).toEqual([]);
   });
 
+  it('resolves a 2014 Paladin floor-half-level preparation formula', () => {
+    const paladin = { ...summary('half', { ability: 'cha', preparation: { formula: '@abilities.cha.mod + floor(@classes.paladin.levels / 2)' } }), ruleset: '2014' as const, source: { ...summary('half').source, identifier: 'paladin', sourcePath: 'packs/_source/classes/paladin.yml' } };
+    expect(projectClassLevelProgression(paladin, 5, { abilityModifiers: { cha: 3 } }).spellcasting?.preparedCapacity).toBe(5);
+    expect(projectClassLevelProgression(paladin, 5, { abilityModifiers: { cha: 3 } }).diagnostics).toEqual([]);
+  });
+
   it('keeps an unknown preparation formula diagnostic', () => {
     const cleric = { ...summary('full', { ability: 'wis', preparation: { formula: '@abilities.wis.mod * 2' } }), ruleset: '2014' as const, source: { ...summary('full').source, identifier: 'cleric', sourcePath: 'packs/_source/classes/cleric.yml' } };
     const result = projectClassLevelProgression(cleric, 3, { abilityModifiers: { wis: 3 } });

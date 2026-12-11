@@ -6,7 +6,7 @@ import { buildSpeciesConfiguration, getAvailableSpeciesSpellChoices, setSpeciesC
 import { buildBackgroundAbilityConfiguration, createBackgroundAbilitySelection } from '../src/background-ability-configuration';
 import { flattenSelectedEquipment, emptyInventory, replaceInventorySource, type EquipmentSelection } from '../src/inventory';
 import { resolveStartingEquipmentItems, type EquipmentPackageNode, type EquipmentPackageSummary } from '../src/equipment';
-import type { CharacterSourceOption, ClassSourceOption } from '../src/character-sources';
+import type { CharacterSourceOption, ClassSourceOption, ClassSourceSummary } from '../src/character-sources';
 import { enumerateExhaustiveTriples, type ExhaustiveTriple } from './character-harness-exhaustive';
 import { buildGrantedFeatConfiguration, getAvailableGrantedFeatSpellChoices, setGrantedFeatSpellChoice, setGrantedFeatSpellcastingAbility, toGrantedFeatSelection } from '../src/granted-feat-configuration';
 import { languageSelectorKey, languageSelectorOptions } from '../src/foundry-source-catalog';
@@ -65,8 +65,8 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
     coverage=triples.map((entry)=>({scenarioId:entry.scenarioId,ruleset:entry.ruleset,species:entry.species.sourcePath,class:entry.class.sourcePath,background:entry.background.sourcePath,status:'planned'}));
     if(runDiagnostics.length===0)await writeFile(join(outputRoot,'coverage.json'),`${JSON.stringify(coverage,null,2)}\n`,'utf8');
   }
-  const selectedProfiles=mode==='inventory'||mode==='exhaustive'?[]:selectSeedProfiles(profiles,args.ruleset,args.scenario);
-  if((mode==='seed'||mode==='bounded'||mode==='progression')&&runDiagnostics.length===0&&(args.scenario!==undefined&&selectedProfiles.length===0||args.ruleset!==undefined&&selectedProfiles.length===0))runDiagnostics.push({stage:'profile-filter',source:args.scenario??args.ruleset??'filters',message:'No seed profile matched the requested selection.'});
+  const selectedProfiles=mode==='inventory'||mode==='exhaustive'||mode==='progression'&&args.scenario===undefined?[]:selectSeedProfiles(profiles,args.ruleset,args.scenario);
+  if((mode==='seed'||mode==='bounded'||mode==='progression'&&args.scenario!==undefined)&&runDiagnostics.length===0&&selectedProfiles.length===0)runDiagnostics.push({stage:'profile-filter',source:args.scenario??args.ruleset??'filters',message:'No seed profile matched the requested selection.'});
   if(mode==='progression'&&runtime!==undefined&&runDiagnostics.length===0){
     for(const profile of selectedProfiles){
       const record:ManifestScenario={scenarioId:profile.scenarioId,ruleset:profile.ruleset,status:'failure',diagnostics:[]};
@@ -74,14 +74,7 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
         await replayScenario(profile,runtime);
         const summary=await runtime.index.getClassSummary(profile.ruleset,profile.class.sourcePath);
         const abilityModifiers=Object.fromEntries(Object.entries(profile.abilityScores.base).map(([ability,value])=>[ability,Math.floor((value+(profile.background.abilityScores?.[ability]??0)-10)/2)])) as Partial<Record<'str'|'dex'|'con'|'int'|'wis'|'cha',number>>;
-        const levels=Array.from({length:20},(_,index)=>index+1).map((level)=>{
-          const projection=projectClassLevelProgression(summary,level,{abilityModifiers});
-          const eligible=summary.advancements.filter((advancement)=>advancement.level<=level&&(advancement.classRestriction===undefined||advancement.classRestriction==='primary'));
-          const eligibleIds=new Set(eligible.map((entry)=>entry.id));
-          const advancementEligibility=summary.advancements.filter((entry)=>entry.classRestriction===undefined||entry.classRestriction==='primary').map((entry)=>({id:entry.id,level:entry.level,title:entry.title,classRestriction:entry.classRestriction??null,eligibleAtLevel:eligibleIds.has(entry.id)}));
-          const futureLeak=advancementEligibility.some((entry)=>entry.eligibleAtLevel&&entry.level>level);
-          return{level,status:projection.diagnostics.length===0&&!futureLeak?'projected':'unsupported',spellcasting:projection.spellcasting??null,advancements:advancementEligibility,diagnostics:[...projection.diagnostics,...(futureLeak?[`Advancement eligibility invariant failed at level ${level}.`]:[])]};
-        });
+        const levels=buildProgressionLevels(summary,abilityModifiers);
         record.characterFile=`progression/${profile.scenarioId}/levels.json`;
         const target=resolve(outputRoot,record.characterFile);await mkdir(resolve(outputRoot,`progression/${profile.scenarioId}`),{recursive:true});
         await writeFile(target,`${JSON.stringify({scenarioId:profile.scenarioId,ruleset:profile.ruleset,classSourcePath:profile.class.sourcePath,sourceSnapshot:runtime.snapshot,projectionOnly:true,characterJsonGenerated:false,levels},null,2)}\n`,'utf8');
@@ -89,6 +82,25 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
         if(record.status==='failure')record.diagnostics.push(...levels.filter((entry)=>entry.status==='unsupported').flatMap((entry)=>entry.diagnostics.map((message)=>({stage:`level-${entry.level}`,source:profile.class.sourcePath,message}))));
       }catch(error){record.diagnostics.push({stage:'progression-audit',source:profile.class.sourcePath,message:error instanceof Error?error.message:String(error)});}
       scenarios.push(record);
+    }
+    if(args.scenario===undefined){
+      const rulesets=args.ruleset?[args.ruleset as CharacterRuleset]:['2014','2024'] as CharacterRuleset[];
+      for(const ruleset of rulesets){
+        const classes=await runtime.reader.listClasses(ruleset);
+        for(const option of classes){
+          const record:ManifestScenario={scenarioId:`${ruleset}-${option.identifier??option.id}-progression`,ruleset,status:'failure',diagnostics:[]};
+          try{
+            const summary=await runtime.index.getClassSummary(ruleset,option.sourcePath);
+            const levels=buildProgressionLevels(summary,{str:2,dex:2,con:2,int:2,wis:2,cha:2});
+            record.characterFile=`progression/${ruleset}/${option.identifier??option.id}.json`;
+            const directory=resolve(outputRoot,`progression/${ruleset}`);await mkdir(directory,{recursive:true});
+            await writeFile(resolve(directory,`${option.identifier??option.id}.json`),`${JSON.stringify({ruleset,class:{sourcePath:option.sourcePath,id:option.id,identifier:option.identifier??null,name:option.name},sourceSnapshot:runtime.snapshot,projectionOnly:true,characterJsonGenerated:false,abilityModifiersAssumed:{str:2,dex:2,con:2,int:2,wis:2,cha:2},levels},null,2)}\n`,'utf8');
+            record.status=levels.every((entry)=>entry.status==='projected')?'success':'failure';
+            if(record.status==='failure')record.diagnostics.push(...levels.filter((entry)=>entry.status==='unsupported').flatMap((entry)=>entry.diagnostics.map((message)=>({stage:`level-${entry.level}`,source:option.sourcePath,message}))));
+          }catch(error){record.diagnostics.push({stage:'progression-audit',source:option.sourcePath,message:error instanceof Error?error.message:String(error)});}
+          scenarios.push(record);
+        }
+      }
     }
   }
   for (const profile of runDiagnostics.length>0||mode==='progression'?[]:selectedProfiles) {
@@ -190,5 +202,6 @@ async function createCandidateProfile(triple:ExhaustiveTriple,runtime:Awaited<Re
 }
 async function selectionCandidates(pool:string[],runtime:Awaited<ReturnType<typeof openHarnessSources>>,ruleset:CharacterRuleset):Promise<string[]>{const values:string[]=[];for(const selector of pool){if(!selector.endsWith(':*')){values.push(selector);continue;}if(selector==='skills:*'){values.push('skills:ath','skills:acr','skills:arc','skills:sur');continue;}if(selector.startsWith('languages:')){values.push(...languageSelectorOptions(selector).map((option)=>option.value));continue;}const items=await runtime.index.resolveSelector(selector,ruleset);values.push(...items.map((item)=>`${selector.slice(0,-1)}${item.identifier??item.id}`));}return[...new Set(values)];}
 function choiceCount(configuration:unknown):number{if(typeof configuration!=='object'||configuration===null)return 1;const value=(configuration as Record<string,unknown>).choices;if(typeof value==='number')return value;if(Array.isArray(value)){const count=(value[0] as Record<string,unknown>|undefined)?.count;return typeof count==='number'?count:1;}if(typeof value==='object'&&value!==null){for(const entry of Object.values(value)){if(typeof entry==='object'&&entry!==null&&typeof (entry as Record<string,unknown>).count==='number')return (entry as Record<string,number>).count;}}return 1;}
+function buildProgressionLevels(summary:ClassSourceSummary,abilityModifiers:Partial<Record<'str'|'dex'|'con'|'int'|'wis'|'cha',number>>){return Array.from({length:20},(_,index)=>index+1).map((level)=>{const projection=projectClassLevelProgression(summary,level,{abilityModifiers});const eligible=summary.advancements.filter((entry)=>entry.level<=level&&(entry.classRestriction===undefined||entry.classRestriction==='primary'));const eligibleIds=new Set(eligible.map((entry)=>entry.id));const advancements=summary.advancements.filter((entry)=>entry.classRestriction===undefined||entry.classRestriction==='primary').map((entry)=>({id:entry.id,level:entry.level,title:entry.title,classRestriction:entry.classRestriction??null,eligibleAtLevel:eligibleIds.has(entry.id)}));const futureLeak=advancements.some((entry)=>entry.eligibleAtLevel&&entry.level>level);return{level,status:projection.diagnostics.length===0&&!futureLeak?'projected' as const:'unsupported' as const,spellcasting:projection.spellcasting??null,advancements,diagnostics:[...projection.diagnostics,...(futureLeak?[`Advancement eligibility invariant failed at level ${level}.`]:[])]};});}
 function equipmentSelector(node:EquipmentPackageNode):string{if(node.semantic?.category==='weapon'){const value=node.semantic.selector.toLowerCase();return value.includes('martial')||value==='mar'?'weapon:mar:*':value.includes('simple')||value==='sim'?'weapon:sim:*':'weapon:*';}if(node.semantic?.category==='tool')return `tool:${node.semantic.selector.replace(/:\*$/,'')}:*`;if(node.semantic?.category==='armor')return `armor:${node.semantic.selector.replace(/:\*$/,'')}:*`;if(node.semantic?.category==='focus')return 'focus:*';return `${node.semantic?.category??'*'}:*`; }
 function requireSeparator():string{return process.platform==='win32'?'\\':'/';}

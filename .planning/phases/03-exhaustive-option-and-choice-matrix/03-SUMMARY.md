@@ -17,6 +17,7 @@
 - Filtered 2024 Human/Rogue/Acolyte generation passed after avoiding a duplicate Common language selection.
 - A 2014 Human slice generated 10 candidates and surfaced 2 unsupported multi-group class-selection cases.
 - A selected 2024 Fighter seed passed the progression audit at levels 1–20; the report explicitly records that these are source projections rather than generated level-up character documents.
+- All 2014 and all 2024 source classes passed the level 1–20 projection audit from the pinned Test Vault snapshot after adding support for the source's floor-half-level preparation formula. These remain class progression reports, not completed character JSON.
 
 ## Remaining
 
