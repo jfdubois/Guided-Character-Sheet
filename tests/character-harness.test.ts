@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openHarnessSources } from '../tools/character-harness-source';
-import { optionMatchesIdentity, selectSeedProfiles } from '../tools/character-harness';
+import { countChoiceCombinations, optionMatchesIdentity, selectSeedProfiles } from '../tools/character-harness';
 import { enumerateExhaustiveTriples } from '../tools/character-harness-exhaustive';
 
 const temporaryRoots: string[] = [];
@@ -11,6 +11,11 @@ afterEach(async () => { await Promise.all(temporaryRoots.splice(0).map((root) =>
 async function temporaryVault(): Promise<string> { const root = await mkdtemp(join(tmpdir(), 'character-harness-')); temporaryRoots.push(root); return root; }
 
 describe('bounded harness filters', () => {
+  it('counts Cartesian prompt choices and rejects unsafe estimates', () => {
+    expect(countChoiceCombinations([{options:2},{options:3},{options:1}])).toBe(6);
+    expect(countChoiceCombinations([])).toBe(1);
+    expect(() => countChoiceCombinations([{options:Number.MAX_SAFE_INTEGER},{options:2}])).toThrow(/safe integer/);
+  });
   it('matches scenario identity and ruleset without inventing unmatched profiles', () => {
     const profiles = [{ scenarioId: 'seed-2014', ruleset: '2014' }, { scenarioId: 'seed-2024', ruleset: '2024' }] as never;
     expect(selectSeedProfiles(profiles, '2014').map((profile) => profile.scenarioId)).toEqual(['seed-2014']);

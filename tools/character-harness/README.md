@@ -74,7 +74,18 @@ npm run character-harness -- --mode choice-sweep --ruleset 2014 \
   --background packs/_source/backgrounds/acolyte.yml
 ```
 
-The sweep writes one character JSON and manifest row per attempted branch. Multi-select prompts retain the other baseline selections, background language choices are recalculated to avoid collisions when possible, and dependent species spell prompts are answered after the parent feat is selected. It also sweeps spellcasting abilities, background ability score assignments, and equipment OR branches. A failed branch is preserved as a diagnostic. This is a one-prompt-at-a-time sweep, not a Cartesian product of simultaneous choices; interactions among dependent prompts still need dedicated sweeps.
+The sweep writes one character JSON and manifest row per attempted branch. Multi-select prompts retain the other baseline selections, background language choices are recalculated to avoid collisions when possible, and dependent species spell prompts are answered after the parent feat is selected. It also sweeps spellcasting abilities, background ability score assignments, and equipment OR branches. A failed branch is preserved as a diagnostic. This is a one-prompt-at-a-time sweep.
+
+To estimate and replay the Cartesian product of the discovered prompt choices for one exact tuple:
+
+```sh
+npm run character-harness -- --mode choice-cartesian --dry-run --ruleset 2024 \
+  --species packs/_source/origins24/species/human.yml \
+  --class packs/_source/classes24/fighter/fighter.yml \
+  --background packs/_source/origins24/backgrounds/soldier.yml
+```
+
+The dry run writes `choices.json` with each prompt dimension and the total product. Generation uses `--max-scenarios 1000` by default. If the product exceeds the cap, the harness writes the plan and refuses to generate a partial set. Raise the cap for a larger run or explicitly set `--max-scenarios 0` to remove it. Successful runs stream one profile at a time and write each character beneath `choice-cartesian/`; combinations that fail production replay are retained as failed manifest rows. Cartesian mode combines the discovered dimensions, while choice-sweep tests each discovered option independently against the baseline. Dependencies whose options appear only after a different choice are limited to those surfaced by the production configuration used to build the catalog; inspect failed or unresolved diagnostics before treating a product as complete coverage. Large products can require substantial runtime and disk space.
 
 ## Level progression
 
