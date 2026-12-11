@@ -63,5 +63,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-12-11
-Stopped at: Phase 3 has tuple, choice-sweep, and capped Cartesian modes; conditional choice enumeration remains outstanding. Phase 4 has class progression and selected-seed document projections, not finalized level-up character sheets.
+Stopped at: Phase 3 has tuple, choice-sweep, and capped Cartesian modes; parent-aware Cartesian enumeration remains outstanding. Phase 4 can emit level 1–20 document projections for named seeds or exact source-backed tuples, not finalized level-up character sheets.
 Resume file: `.planning/phases/03-exhaustive-option-and-choice-matrix/03-01-PLAN.md`
