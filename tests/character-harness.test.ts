@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openHarnessSources } from '../tools/character-harness-source';
-import { countChoiceCombinations, countChoiceSubsets, enumerateBackgroundAbilityAssignments, enumerateChoiceSubsets, optionMatchesIdentity, selectSeedProfiles } from '../tools/character-harness';
+import { countChoiceCombinations, countChoiceSubsets, enumerateBackgroundAbilityAssignments, enumerateChoiceSubsets, optionMatchesIdentity, renderHarnessSummary, selectSeedProfiles } from '../tools/character-harness';
 import { enumerateExhaustiveTriples } from '../tools/character-harness-exhaustive';
 
 const temporaryRoots: string[] = [];
@@ -11,6 +11,13 @@ afterEach(async () => { await Promise.all(temporaryRoots.splice(0).map((root) =>
 async function temporaryVault(): Promise<string> { const root = await mkdtemp(join(tmpdir(), 'character-harness-')); temporaryRoots.push(root); return root; }
 
 describe('bounded harness filters', () => {
+  it('renders a concise human-readable outcome and diagnostic summary', () => {
+    const summary=renderHarnessSummary({runId:'run-1',runMode:'exhaustive',harnessVersion:'0.1.0',status:'failure',selectedFilters:{ruleset:'2014'},source:{snapshot:{systemVersion:'6.0.0'},sourceDirectory:'sources'},coverageCount:2,coverageStatusCounts:{generated:1,unsupported:1},scenarios:[{scenarioId:'sample',ruleset:'2014',status:'failure',diagnostics:[{stage:'source-read',source:'packs/example.yml',message:'Unsupported field'}]}]});
+    expect(summary).toContain('| 2014 | 0 | 1 | 1 |');
+    expect(summary).toContain('- generated: 1');
+    expect(summary).toContain('**source-read**');
+    expect(summary).toContain('packs/example.yml');
+  });
   it('counts Cartesian prompt choices and rejects unsafe estimates', () => {
     expect(countChoiceCombinations([{options:2},{options:3},{options:1}])).toBe(6);
     expect(countChoiceSubsets(18,2)).toBe(153);

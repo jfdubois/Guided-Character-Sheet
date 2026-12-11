@@ -10,7 +10,7 @@ The command does not open Obsidian. It reads the currently installed Foundry sou
 
 Each profile replays ruleset, species and species choices, class and class choices, background and background choices, ability scores, then class and background equipment. The choices are kept in `tools/character-harness-seeds.json` so they can be reviewed and changed explicitly. Production source indexes, configuration builders, selectors, document transitions, readiness validation, and JSON parsing are used.
 
-Artifacts are written below `.planning/output/` (or a contained `--output <directory>` override). Each run has one character JSON per successful profile and a `manifest.json` containing the source snapshot and any stage diagnostics. Character JSON is deterministic for a given profile and source snapshot; the timestamp is manifest-only. A failed profile has no character file and causes a nonzero exit. The output directory is git-ignored.
+Artifacts are written below `.planning/output/` (or a contained `--output <directory>` override). Each run has one character JSON per successful profile, a machine-readable `manifest.json`, and a human-readable `summary.md` with outcome counts and stage/source-linked diagnostics. Character JSON is deterministic for a given profile and source snapshot; the timestamp is manifest-only. A failed profile has no character file and causes a nonzero exit. The output directory is git-ignored.
 
 The default run contains two representative level-one seeds, one per ruleset. It does not run the full matrix or claim to validate level 1–20 progression.
 
