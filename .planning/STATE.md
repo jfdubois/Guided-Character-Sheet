@@ -12,7 +12,7 @@ See: .planning/PROJECT.md (updated 2026-12-11)
 Phase: 3 of 5 (Exhaustive option and choice matrix)
 Plan: 1 in progress
 Status: Partial implementation; parent-aware Cartesian replay and incompatibility classification remain
-Last activity: 2026-12-11 — Run artifacts now include a diagnostic summary.md
+Last activity: 2026-12-11 — Progression reports include source-backed class prompts at each level
 
 Progress: █████░░░░░ 50%
 

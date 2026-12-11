@@ -27,6 +27,7 @@
 - Extended the same sweep to background granted-feat spell lists. The 2024 Human/Fighter/Sage slice generated all 289 branches, including child spells under Cleric, Druid, and Wizard lists, with zero failed rows.
 - Background ability branches now enumerate every assignment consistent with the production configuration's 3-point total and per-ability cap of 2. Branch IDs include a stable hash so long option labels cannot collide after truncation. The updated Sage slice generated 293/293 distinct scenarios, including all seven eligible distributions over its three allowed abilities.
 - Progression mode now accepts one exact source-backed ruleset/species/class/background tuple in addition to named seed profiles, so any inventoried tuple can be tested through levels 1–20 without editing the seed file.
+- Progression reports now include each level's interactive class prompt kinds, counts, and resolved source-backed options from the production class configuration. The selected 2014 Fighter tuple produced all 20 projections with this prompt catalog.
 - Added a safe-integer guard for combination estimates and documented the generation cap, output behavior, and remaining conditional-choice limits.
 
 ## Remaining
