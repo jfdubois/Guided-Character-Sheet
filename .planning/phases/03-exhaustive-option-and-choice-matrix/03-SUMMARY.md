@@ -18,6 +18,7 @@
 - A 2014 Human slice generated 10 candidates and surfaced 2 unsupported multi-group class-selection cases.
 - A selected 2024 Fighter seed passed the progression audit at levels 1–20; the report explicitly records that these are source projections rather than generated level-up character documents.
 - All 2014 and all 2024 source classes passed the level 1–20 projection audit from the pinned Test Vault snapshot after adding support for the source's floor-half-level preparation formula. These remain class progression reports, not completed character JSON.
+- Selected-seed progression audits now also write parsed level-specific character-document projections and readiness diagnostics. A 2014 Fighter audit confirmed the structural projection path and correctly surfaced missing Ability Score Improvement selections from level 4 onward; those documents are not reported as finalized characters.
 
 ## Remaining
 

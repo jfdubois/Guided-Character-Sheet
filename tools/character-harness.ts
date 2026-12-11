@@ -13,7 +13,7 @@ import { languageSelectorKey, languageSelectorOptions } from '../src/foundry-sou
 import { getBackgroundLanguageOptions, validateCharacterCreationReadiness } from '../src/character-creation-readiness';
 import { openHarnessSources } from './character-harness-source';
 import type { CharacterRuleset } from '../src/character-model';
-import { projectClassLevelProgression } from '../src/class-level-progression';
+import { projectClassLevelProgression, trimClassProgression } from '../src/class-level-progression';
 
 interface SeedProfile { scenarioId: string; ruleset: CharacterRuleset; species: { sourcePath: string; choices: Record<string,string[]>; spellChoices?: Record<string,string[]>; spellAbilities?: Record<string,string>; featAdvancementId?: string; featId?: string; size?: string }; class: { sourcePath: string; choices: Record<string,string[]> }; background: { sourcePath: string; languages: string[]; abilityScores?: Record<string,number>; grantedFeatChoices?:Record<string,string[]>; grantedFeatAbilities?:Record<string,string> }; abilityScores: { method: 'standard-array'; base: Record<string,number>; manual: Record<string,number> }; equipment: { class: string; background: string }; }
 interface ManifestScenario { scenarioId: string; ruleset: CharacterRuleset; status: 'success'|'failure'; characterFile?: string; diagnostics: Array<{stage:string;source?:string;message:string}>; }
@@ -71,15 +71,18 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
     for(const profile of selectedProfiles){
       const record:ManifestScenario={scenarioId:profile.scenarioId,ruleset:profile.ruleset,status:'failure',diagnostics:[]};
       try{
-        await replayScenario(profile,runtime);
+        const seedDocument=await replayScenario(profile,runtime);
         const summary=await runtime.index.getClassSummary(profile.ruleset,profile.class.sourcePath);
+        const speciesSummary=await runtime.index.getSpeciesSummary(profile.ruleset,profile.species.sourcePath);
+        const backgroundSummary=await runtime.index.getBackgroundSummary(profile.ruleset,profile.background.sourcePath);
         const abilityModifiers=Object.fromEntries(Object.entries(profile.abilityScores.base).map(([ability,value])=>[ability,Math.floor((value+(profile.background.abilityScores?.[ability]??0)-10)/2)])) as Partial<Record<'str'|'dex'|'con'|'int'|'wis'|'cha',number>>;
-        const levels=buildProgressionLevels(summary,abilityModifiers);
+        const levels=buildProgressionLevels(summary,abilityModifiers).map((entry)=>{const progression=seedDocument.classProgressions?.[0];if(!progression)return{...entry,documentProjection:'unavailable' as const,readinessDiagnostics:['Seed character has no saved class progression.'],projectedDocument:undefined};try{const projectedProgression=trimClassProgression(progression,summary,entry.level);const projected=parseCharacterDocument({...structuredClone(seedDocument),classProgressions:[projectedProgression]});const readinessDiagnostics=validateCharacterCreationReadiness(projected,{species:speciesSummary,class:summary,background:backgroundSummary,warnings:[]});return{...entry,documentProjection:'parsed' as const,readinessDiagnostics,projectedDocument:projected};}catch(error){return{...entry,documentProjection:'invalid' as const,readinessDiagnostics:[error instanceof Error?error.message:String(error)],projectedDocument:undefined};}});
         record.characterFile=`progression/${profile.scenarioId}/levels.json`;
         const target=resolve(outputRoot,record.characterFile);await mkdir(resolve(outputRoot,`progression/${profile.scenarioId}`),{recursive:true});
-        await writeFile(target,`${JSON.stringify({scenarioId:profile.scenarioId,ruleset:profile.ruleset,classSourcePath:profile.class.sourcePath,sourceSnapshot:runtime.snapshot,projectionOnly:true,characterJsonGenerated:false,levels},null,2)}\n`,'utf8');
-        record.status=levels.every((entry)=>entry.status==='projected')?'success':'failure';
-        if(record.status==='failure')record.diagnostics.push(...levels.filter((entry)=>entry.status==='unsupported').flatMap((entry)=>entry.diagnostics.map((message)=>({stage:`level-${entry.level}`,source:profile.class.sourcePath,message}))));
+        await writeFile(target,`${JSON.stringify({scenarioId:profile.scenarioId,ruleset:profile.ruleset,classSourcePath:profile.class.sourcePath,sourceSnapshot:runtime.snapshot,projectionOnly:true,characterJsonGenerated:false,levels:levels.map(({projectedDocument,...level})=>level),levelDocuments:levels.filter((entry)=>entry.projectedDocument!==undefined).map((entry)=>({level:entry.level,file:`levels/level-${String(entry.level).padStart(2,'0')}.json`,readinessDiagnostics:entry.readinessDiagnostics}))},null,2)}\n`,'utf8');
+        for(const entry of levels){if(entry.projectedDocument===undefined)continue;const levelDirectory=resolve(outputRoot,`progression/${profile.scenarioId}/levels`);await mkdir(levelDirectory,{recursive:true});await writeFile(resolve(levelDirectory,`level-${String(entry.level).padStart(2,'0')}.json`),`${JSON.stringify({projectionOnly:true,characterJsonGenerated:false,readinessDiagnostics:entry.readinessDiagnostics,document:entry.projectedDocument},null,2)}\n`,'utf8');}
+        record.status=levels.every((entry)=>entry.status==='projected'&&entry.documentProjection==='parsed'&&entry.readinessDiagnostics.length===0)?'success':'failure';
+        if(record.status==='failure')record.diagnostics.push(...levels.flatMap((entry)=>[...entry.diagnostics.map((message)=>({stage:`level-${entry.level}-projection`,source:profile.class.sourcePath,message})),...entry.readinessDiagnostics.map((message)=>({stage:`level-${entry.level}-readiness`,source:profile.class.sourcePath,message}))]));
       }catch(error){record.diagnostics.push({stage:'progression-audit',source:profile.class.sourcePath,message:error instanceof Error?error.message:String(error)});}
       scenarios.push(record);
     }
