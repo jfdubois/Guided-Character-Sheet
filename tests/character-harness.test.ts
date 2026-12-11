@@ -15,6 +15,8 @@ describe('bounded harness filters', () => {
     const summary=renderHarnessSummary({runId:'run-1',runMode:'exhaustive',harnessVersion:'0.1.0',status:'failure',selectedFilters:{ruleset:'2014'},source:{snapshot:{systemVersion:'6.0.0'},sourceDirectory:'sources'},coverageCount:2,coverageStatusCounts:{generated:1,unsupported:1},scenarios:[{scenarioId:'sample',ruleset:'2014',status:'failure',diagnostics:[{stage:'source-read',source:'packs/example.yml',message:'Unsupported field'}]}]});
     expect(summary).toContain('| 2014 | 0 | 1 | 1 |');
     expect(summary).toContain('- generated: 1');
+    expect(summary).toContain('## Failure categories');
+    expect(summary).toContain('## Affected source options');
     expect(summary).toContain('**source-read**');
     expect(summary).toContain('packs/example.yml');
   });

@@ -161,7 +161,51 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
   return manifest.status === 'success' ? 0 : 1;
 }
 
-export function renderHarnessSummary(manifest:{runId:string;runMode:string;harnessVersion:string;status:string;selectedFilters:Record<string,unknown>;source:{snapshot:unknown;sourceDirectory:string};scenarios:Array<{scenarioId:string;ruleset:string;status:string;characterFile?:string;diagnostics:Array<{stage:string;source?:string;message:string}>}>;coverageStatusCounts?:{planned?:number;generated?:number;failed?:number;unsupported?:number};coverageCount?:number;inventoryCount?:number;choiceInventoryFile?:string}):string{const lines=['# Character harness run','',`- Result: **${manifest.status}**`,`- Run: \`${manifest.runId}\``,`- Mode: \`${manifest.runMode}\``,`- Harness version: \`${manifest.harnessVersion}\``,`- Source directory: \`${manifest.source.sourceDirectory}\``,`- Source snapshot: \`${JSON.stringify(manifest.source.snapshot)}\``,`- Filters: \`${JSON.stringify(manifest.selectedFilters)}\``,''];if(manifest.inventoryCount!==undefined)lines.push(`- Inventory entries: ${manifest.inventoryCount}`);if(manifest.coverageCount!==undefined)lines.push(`- Coverage rows: ${manifest.coverageCount}`);if(manifest.choiceInventoryFile)lines.push(`- Choice catalog: \`${manifest.choiceInventoryFile}\``);const rulesets=[...new Set(manifest.scenarios.map((scenario)=>scenario.ruleset))].sort();lines.push('','## Scenario outcomes','','| Ruleset | Success | Failure | Total |','| --- | ---: | ---: | ---: |');if(rulesets.length===0)lines.push('| — | 0 | 0 | 0 |');for(const ruleset of rulesets){const rows=manifest.scenarios.filter((scenario)=>scenario.ruleset===ruleset);lines.push(`| ${ruleset} | ${rows.filter((scenario)=>scenario.status==='success').length} | ${rows.filter((scenario)=>scenario.status!=='success').length} | ${rows.length} |`);}if(manifest.coverageStatusCounts){const coverage=Object.entries(manifest.coverageStatusCounts).filter((entry):entry is [string,number]=>typeof entry[1]==='number').sort(([left],[right])=>left.localeCompare(right));lines.push('','## Tuple coverage','',...coverage.map(([status,count])=>`- ${status}: ${count}`));}const diagnostics=manifest.scenarios.flatMap((scenario)=>scenario.diagnostics.map((diagnostic)=>({scenarioId:scenario.scenarioId,...diagnostic}))).sort((left,right)=>left.stage.localeCompare(right.stage)||left.scenarioId.localeCompare(right.scenarioId));lines.push('','## Diagnostics','');if(diagnostics.length===0)lines.push('No scenario diagnostics.');else for(const diagnostic of diagnostics)lines.push(`- **${diagnostic.stage}** — \`${diagnostic.scenarioId}\`${diagnostic.source?` · \`${diagnostic.source}\``:''}: ${diagnostic.message.replace(/\n/g,' ')}`);lines.push('');return`${lines.join('\n')}\n`;}
+export function renderHarnessSummary(manifest: {
+  runId: string; runMode: string; harnessVersion: string; status: string; selectedFilters: Record<string, unknown>;
+  source: { snapshot: unknown; sourceDirectory: string };
+  scenarios: Array<{ scenarioId: string; ruleset: string; status: string; characterFile?: string; diagnostics: Array<{ stage: string; source?: string; message: string }> }>;
+  coverageStatusCounts?: { planned?: number; generated?: number; failed?: number; unsupported?: number };
+  coverageCount?: number; inventoryCount?: number; choiceInventoryFile?: string;
+}): string {
+  const lines = [
+    '# Character harness run', '', `- Result: **${manifest.status}**`, `- Run: \`${manifest.runId}\``,
+    `- Mode: \`${manifest.runMode}\``, `- Harness version: \`${manifest.harnessVersion}\``,
+    `- Source directory: \`${manifest.source.sourceDirectory}\``,
+    `- Source snapshot: \`${JSON.stringify(manifest.source.snapshot)}\``,
+    `- Filters: \`${JSON.stringify(manifest.selectedFilters)}\``,
+  ];
+  if (manifest.inventoryCount !== undefined) lines.push(`- Inventory entries: ${manifest.inventoryCount}`);
+  if (manifest.coverageCount !== undefined) lines.push(`- Coverage rows: ${manifest.coverageCount}`);
+  if (manifest.choiceInventoryFile) lines.push(`- Choice catalog: \`${manifest.choiceInventoryFile}\``);
+  const rulesets = [...new Set(manifest.scenarios.map((scenario) => scenario.ruleset))].sort();
+  lines.push('', '## Scenario outcomes', '', '| Ruleset | Success | Failure | Total |', '| --- | ---: | ---: | ---: |');
+  if (rulesets.length === 0) lines.push('| — | 0 | 0 | 0 |');
+  for (const ruleset of rulesets) {
+    const rows = manifest.scenarios.filter((scenario) => scenario.ruleset === ruleset);
+    lines.push(`| ${ruleset} | ${rows.filter((scenario) => scenario.status === 'success').length} | ${rows.filter((scenario) => scenario.status !== 'success').length} | ${rows.length} |`);
+  }
+  if (manifest.coverageStatusCounts) {
+    const coverage = Object.entries(manifest.coverageStatusCounts).filter((entry): entry is [string, number] => typeof entry[1] === 'number').sort(([left], [right]) => left.localeCompare(right));
+    lines.push('', '## Tuple coverage', '', ...coverage.map(([status, count]) => `- ${status}: ${count}`));
+  }
+  const diagnostics = manifest.scenarios.flatMap((scenario) => scenario.diagnostics.map((diagnostic) => ({ scenarioId: scenario.scenarioId, ...diagnostic }))).sort((left, right) => left.stage.localeCompare(right.stage) || left.scenarioId.localeCompare(right.scenarioId));
+  if (diagnostics.length > 0) {
+    const stages = [...new Set(diagnostics.map((diagnostic) => diagnostic.stage))].sort();
+    lines.push('', '## Failure categories', '', '| Stage | Findings |', '| --- | ---: |', ...stages.map((stage) => `| ${stage} | ${diagnostics.filter((diagnostic) => diagnostic.stage === stage).length} |`));
+    const options = new Map<string, number>();
+    for (const diagnostic of diagnostics) for (const source of (diagnostic.source ?? '').split(';').map((value) => value.trim()).filter(Boolean)) options.set(source, (options.get(source) ?? 0) + 1);
+    if (options.size > 0) lines.push('', '## Affected source options', '', ...[...options].sort(([left], [right]) => left.localeCompare(right)).map(([source, count]) => `- \`${source}\`: ${count}`));
+    const levels = new Map<number, number>();
+    for (const diagnostic of diagnostics) { const match = /^level-(\d+)-/.exec(diagnostic.stage); if (match) { const level = Number(match[1]); levels.set(level, (levels.get(level) ?? 0) + 1); } }
+    if (levels.size > 0) lines.push('', '## Level findings', '', ...[...levels].sort(([left], [right]) => left - right).map(([level, count]) => `- Level ${level}: ${count}`));
+  }
+  lines.push('', '## Diagnostics', '');
+  if (diagnostics.length === 0) lines.push('No scenario diagnostics.');
+  else for (const diagnostic of diagnostics) lines.push(`- **${diagnostic.stage}** — \`${diagnostic.scenarioId}\`${diagnostic.source ? ` · \`${diagnostic.source}\`` : ''}: ${diagnostic.message.replace(/\n/g, ' ')}`);
+  lines.push('');
+  return `${lines.join('\n')}\n`;
+}
 
 async function replayScenario(profile: SeedProfile, runtime: Awaited<ReturnType<typeof openHarnessSources>>, targetLevel = 1) {
   const snapshot=runtime.snapshot;
