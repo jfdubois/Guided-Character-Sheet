@@ -9,7 +9,7 @@ Build a companion harness that first generates one real character document throu
 - [x] **Phase 1: End-to-end seed run** - Replay manual selections without Obsidian, using the Test Vault's downloaded source baseline, and generate deterministic character JSON through production logic.
 - [x] **Phase 2: Option inventory and bounded outputs** - Enumerate 2014/2024 options and produce reviewable JSON for selectable bounded scenarios.
 - [ ] **Phase 3: Exhaustive option and choice matrix** - Enumerate ruleset-safe species/class/background tuples, then expand to every source-defined creation-choice branch.
-- [ ] **Phase 4: Level 1–20 progression checks** - Evaluate each generated scenario by level where supported and report source-backed eligibility gaps.
+- [ ] **Phase 4: Level 1–20 progression checks** - Evaluate each generated scenario by level, emit validated level JSON when supported, and report source-backed eligibility gaps.
 - [ ] **Phase 5: Analysis and feedback outputs** - Deliver deterministic machine-readable and human-readable reports that feed findings into main-project fixes and regression tests.
 
 ## Phase Details
@@ -62,6 +62,7 @@ Build a companion harness that first generates one real character document throu
 2. Each supported level produces a validated character projection or JSON artifact with level-specific source provenance and selections.
 3. Unsupported or invalid level results include scenario identity, target level, source references, and the failed stage.
 4. Regression checks prove source grants remain hidden below their source eligibility level and become eligible at the correct level.
+**Current delivery:** `--mode progression` audits spell-progression projection and class advancement eligibility for levels 1–20 from a validated seed profile. It emits a projection report, not level-specific character JSON; class choices and hit-point history are not synthesized.
 **Plans:** TBD
 
 ### Phase 5: Analysis and feedback outputs

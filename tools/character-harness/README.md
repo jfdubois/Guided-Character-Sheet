@@ -56,4 +56,11 @@ Exhaustive generation currently chooses one deterministic first-valid path throu
 
 ## Level progression
 
-The harness currently generates finalized level-one creation documents. It does not yet emit validated level-specific character JSON for levels 2–20. The production code has class-level preview/progression projection helpers, but raising a character level also requires level-appropriate choices and hit-point history. Those choices must be replayed and validated before the harness can report a level as generated. Until that work lands, do not interpret level-one outputs as level-up validation.
+Audit the production class-progression projection at each level from 1 through 20 for one or both seed profiles:
+
+```sh
+npm run character-harness -- --mode progression
+npm run character-harness -- --mode progression --scenario 2024-human-fighter-soldier-level-1
+```
+
+The command first replays and validates the selected level-one creation profile, then writes `progression/<scenario>/levels.json` with class spell progression, eligible advancement identifiers, support status, and diagnostics per level. This is a **projection audit**, not finalized level-up character JSON: it does not invent later-level choices or hit-point history. If production source-backed logic cannot project a level, that level is marked unsupported and the run returns nonzero while retaining the report. Do not interpret projected levels as completed character sheets.

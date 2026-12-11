@@ -16,6 +16,7 @@
 - Test Vault dry-run enumerated 780 tuples: 108 for 2014 and 672 for 2024.
 - Filtered 2024 Human/Rogue/Acolyte generation passed after avoiding a duplicate Common language selection.
 - A 2014 Human slice generated 10 candidates and surfaced 2 unsupported multi-group class-selection cases.
+- A selected 2024 Fighter seed passed the progression audit at levels 1–20; the report explicitly records that these are source projections rather than generated level-up character documents.
 
 ## Remaining
 

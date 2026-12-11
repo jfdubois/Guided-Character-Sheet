@@ -13,6 +13,7 @@ import { languageSelectorKey, languageSelectorOptions } from '../src/foundry-sou
 import { getBackgroundLanguageOptions, validateCharacterCreationReadiness } from '../src/character-creation-readiness';
 import { openHarnessSources } from './character-harness-source';
 import type { CharacterRuleset } from '../src/character-model';
+import { projectClassLevelProgression } from '../src/class-level-progression';
 
 interface SeedProfile { scenarioId: string; ruleset: CharacterRuleset; species: { sourcePath: string; choices: Record<string,string[]>; spellChoices?: Record<string,string[]>; spellAbilities?: Record<string,string>; featAdvancementId?: string; featId?: string; size?: string }; class: { sourcePath: string; choices: Record<string,string[]> }; background: { sourcePath: string; languages: string[]; abilityScores?: Record<string,number>; grantedFeatChoices?:Record<string,string[]>; grantedFeatAbilities?:Record<string,string> }; abilityScores: { method: 'standard-array'; base: Record<string,number>; manual: Record<string,number> }; equipment: { class: string; background: string }; }
 interface ManifestScenario { scenarioId: string; ruleset: CharacterRuleset; status: 'success'|'failure'; characterFile?: string; diagnostics: Array<{stage:string;source?:string;message:string}>; }
@@ -39,7 +40,7 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
   const scenarios: ManifestScenario[] = [];
   let inventory: unknown;
   const runDiagnostics: Array<{stage:string;source:string;message:string}> = [];
-  if (!['seed','bounded','inventory','exhaustive'].includes(mode)) runDiagnostics.push({stage:'arguments',source:'--mode',message:`Unsupported run mode: ${mode}`});
+  if (!['seed','bounded','inventory','exhaustive','progression'].includes(mode)) runDiagnostics.push({stage:'arguments',source:'--mode',message:`Unsupported run mode: ${mode}`});
   if (runtime === undefined) runDiagnostics.push({stage:'source-init',source:'.obsidian/plugins/guided-character-sheet/source-sync-manifest.json',message:sourceError??'Test Vault source unavailable'});
   if (mode !== 'inventory' && args.option !== undefined && mode !== 'exhaustive') runDiagnostics.push({stage:'arguments',source:'--option',message:'--option is only supported in inventory mode.'});
   if (args.ruleset !== undefined && args.ruleset !== '2014' && args.ruleset !== '2024') runDiagnostics.push({stage:'arguments',source:'--ruleset',message:`Unsupported ruleset: ${args.ruleset}`});
@@ -65,8 +66,32 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
     if(runDiagnostics.length===0)await writeFile(join(outputRoot,'coverage.json'),`${JSON.stringify(coverage,null,2)}\n`,'utf8');
   }
   const selectedProfiles=mode==='inventory'||mode==='exhaustive'?[]:selectSeedProfiles(profiles,args.ruleset,args.scenario);
-  if((mode==='seed'||mode==='bounded')&&runDiagnostics.length===0&&(args.scenario!==undefined&&selectedProfiles.length===0||args.ruleset!==undefined&&selectedProfiles.length===0))runDiagnostics.push({stage:'profile-filter',source:args.scenario??args.ruleset??'filters',message:'No seed profile matched the requested selection.'});
-  for (const profile of runDiagnostics.length>0?[]:selectedProfiles) {
+  if((mode==='seed'||mode==='bounded'||mode==='progression')&&runDiagnostics.length===0&&(args.scenario!==undefined&&selectedProfiles.length===0||args.ruleset!==undefined&&selectedProfiles.length===0))runDiagnostics.push({stage:'profile-filter',source:args.scenario??args.ruleset??'filters',message:'No seed profile matched the requested selection.'});
+  if(mode==='progression'&&runtime!==undefined&&runDiagnostics.length===0){
+    for(const profile of selectedProfiles){
+      const record:ManifestScenario={scenarioId:profile.scenarioId,ruleset:profile.ruleset,status:'failure',diagnostics:[]};
+      try{
+        await replayScenario(profile,runtime);
+        const summary=await runtime.index.getClassSummary(profile.ruleset,profile.class.sourcePath);
+        const abilityModifiers=Object.fromEntries(Object.entries(profile.abilityScores.base).map(([ability,value])=>[ability,Math.floor((value+(profile.background.abilityScores?.[ability]??0)-10)/2)])) as Partial<Record<'str'|'dex'|'con'|'int'|'wis'|'cha',number>>;
+        const levels=Array.from({length:20},(_,index)=>index+1).map((level)=>{
+          const projection=projectClassLevelProgression(summary,level,{abilityModifiers});
+          const eligible=summary.advancements.filter((advancement)=>advancement.level<=level&&(advancement.classRestriction===undefined||advancement.classRestriction==='primary'));
+          const eligibleIds=new Set(eligible.map((entry)=>entry.id));
+          const advancementEligibility=summary.advancements.filter((entry)=>entry.classRestriction===undefined||entry.classRestriction==='primary').map((entry)=>({id:entry.id,level:entry.level,title:entry.title,classRestriction:entry.classRestriction??null,eligibleAtLevel:eligibleIds.has(entry.id)}));
+          const futureLeak=advancementEligibility.some((entry)=>entry.eligibleAtLevel&&entry.level>level);
+          return{level,status:projection.diagnostics.length===0&&!futureLeak?'projected':'unsupported',spellcasting:projection.spellcasting??null,advancements:advancementEligibility,diagnostics:[...projection.diagnostics,...(futureLeak?[`Advancement eligibility invariant failed at level ${level}.`]:[])]};
+        });
+        record.characterFile=`progression/${profile.scenarioId}/levels.json`;
+        const target=resolve(outputRoot,record.characterFile);await mkdir(resolve(outputRoot,`progression/${profile.scenarioId}`),{recursive:true});
+        await writeFile(target,`${JSON.stringify({scenarioId:profile.scenarioId,ruleset:profile.ruleset,classSourcePath:profile.class.sourcePath,sourceSnapshot:runtime.snapshot,projectionOnly:true,characterJsonGenerated:false,levels},null,2)}\n`,'utf8');
+        record.status=levels.every((entry)=>entry.status==='projected')?'success':'failure';
+        if(record.status==='failure')record.diagnostics.push(...levels.filter((entry)=>entry.status==='unsupported').flatMap((entry)=>entry.diagnostics.map((message)=>({stage:`level-${entry.level}`,source:profile.class.sourcePath,message}))));
+      }catch(error){record.diagnostics.push({stage:'progression-audit',source:profile.class.sourcePath,message:error instanceof Error?error.message:String(error)});}
+      scenarios.push(record);
+    }
+  }
+  for (const profile of runDiagnostics.length>0||mode==='progression'?[]:selectedProfiles) {
     const record: ManifestScenario = { scenarioId: profile.scenarioId, ruleset: profile.ruleset, status: 'failure', diagnostics: [] };
     try {
       record.characterFile = `${profile.ruleset}/${profile.scenarioId}.json`;

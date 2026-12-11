@@ -72,9 +72,9 @@ Deferred until exhaustive v1 generation is stable.
 | GEN-01 | Phase 1 | Complete |
 | SIM-01 | Phase 1 | Complete |
 | GEN-02 | Phase 1 | Complete |
-| LVL-01 | Phase 4 | Pending |
-| LVL-02 | Phase 4 | Pending |
-| LVL-03 | Phase 4 | Pending |
+| LVL-01 | Phase 4 | Partial |
+| LVL-02 | Phase 4 | Partial |
+| LVL-03 | Phase 4 | Partial |
 | OUT-01 | Phase 2 | Complete |
 | OUT-02 | Phase 5 | Pending |
 | OUT-03 | Phase 5 | Pending |
