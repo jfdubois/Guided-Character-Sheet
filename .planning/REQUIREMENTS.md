@@ -34,8 +34,8 @@
 - [x] **OUT-01**: Every run writes reviewable character JSON files for generated scenarios, organized so a developer can locate them by ruleset, selected options, and level.
 - [ ] **OUT-02**: Every run writes machine-readable coverage and diagnostic output plus a human-readable summary grouped by ruleset, option, combination, level, and failure category.
 - [x] **OUT-03**: Diagnostics include source paths and identifiers and identify the stage that failed, without copying bulk upstream source records into generated artifacts.
-- [ ] **OUT-04**: A developer can use failing scenarios and synthetic/reduced regression cases to feed fixes and tests back into the main plugin project.
-- [ ] **OUT-05**: Exhaustive mode is implemented and documented, but initial delivery does not require running the full Cartesian matrix.
+- [x] **OUT-04**: A developer can use failing scenarios and synthetic/reduced regression cases to feed fixes and tests back into the main plugin project.
+- [x] **OUT-05**: Exhaustive mode is implemented and documented, but initial delivery does not require running the full Cartesian matrix.
 
 ## v2 Requirements
 

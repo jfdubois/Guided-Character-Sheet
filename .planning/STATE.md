@@ -50,7 +50,8 @@ Recent decisions affecting current work:
 - Complete parent-aware Cartesian generation for dependent species/background feat choices and choices gated by class selections.
 - Replace message-text tuple classification with explicit source incompatibility / unsupported / failed outcomes; record reasons for every row.
 - Run filtered 2014 and 2024 tuple progression sets with per-level readiness diagnostics; retain failures instead of implying a successful projection.
-- Complete OUT-02 grouping by option and tuple, and document how to convert a finding into a synthetic regression case.
+- Finish OUT-02 consistency across all run modes; exhaustive summaries now list every tuple and aggregate outcomes by source option.
+- Complete COV-04 reasoned outcome classification for unsupported, incompatible, and failed tuple cases.
 - Preserve the product boundary: harness level projections do not claim finalized guided level-up or synthesize hit-point history.
 
 ### Blockers/Concerns
