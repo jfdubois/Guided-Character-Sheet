@@ -13,3 +13,25 @@ Each profile replays ruleset, species and species choices, class and class choic
 Artifacts are written below `.planning/output/` (or a contained `--output <directory>` override). Each run has one character JSON per successful profile and a `manifest.json` containing the source snapshot and any stage diagnostics. Character JSON is deterministic for a given profile and source snapshot; the timestamp is manifest-only. A failed profile has no character file and causes a nonzero exit. The output directory is git-ignored.
 
 The initial run contains only two representative level-one seeds, one per ruleset. It is not exhaustive option coverage or level 1–20 validation; later project phases extend the same replay path for bounded option matrices and progression.
+
+## Inventory and bounded runs
+
+List all supported species, classes, and backgrounds from the selected source snapshot:
+
+```sh
+npm run character-harness -- --mode inventory
+```
+
+Filter the inventory by ruleset or exact source path, record ID, identifier, or display name:
+
+```sh
+npm run character-harness -- --mode inventory --ruleset 2024 --option packs/_source/origins24/species/human.yml
+```
+
+Generate a bounded, named profile selection:
+
+```sh
+npm run character-harness -- --mode bounded --ruleset 2014 --scenario 2014-human-fighter-acolyte-level-1
+```
+
+Inventory mode writes a sorted `inventory.json`. Bounded runs write characters beneath `2014/` or `2024/` in the run directory. Unknown option and scenario filters are reported in the manifest and return a nonzero process status.

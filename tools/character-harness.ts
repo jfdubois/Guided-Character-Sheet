@@ -6,6 +6,7 @@ import { buildSpeciesConfiguration, setSpeciesChoice, setSpeciesSize } from '../
 import { buildBackgroundAbilityConfiguration, createBackgroundAbilitySelection } from '../src/background-ability-configuration';
 import { flattenSelectedEquipment, emptyInventory, replaceInventorySource, type EquipmentSelection } from '../src/inventory';
 import { resolveStartingEquipmentItems, type EquipmentPackageNode, type EquipmentPackageSummary } from '../src/equipment';
+import type { CharacterSourceOption } from '../src/character-sources';
 import { validateCharacterCreationReadiness } from '../src/character-creation-readiness';
 import { openHarnessSources } from './character-harness-source';
 import type { CharacterRuleset } from '../src/character-model';
@@ -13,7 +14,10 @@ import type { CharacterRuleset } from '../src/character-model';
 interface SeedProfile { scenarioId: string; ruleset: CharacterRuleset; species: { sourcePath: string; choices: Record<string,string[]>; featAdvancementId?: string; featId?: string; size?: string }; class: { sourcePath: string; choices: Record<string,string[]> }; background: { sourcePath: string; languages: string[]; abilityScores?: Record<string,number> }; abilityScores: { method: 'standard-array'; base: Record<string,number>; manual: Record<string,number> }; equipment: { class: string; background: string }; }
 interface ManifestScenario { scenarioId: string; ruleset: CharacterRuleset; status: 'success'|'failure'; characterFile?: string; diagnostics: Array<{stage:string;source?:string;message:string}>; }
 
-export async function runHarness(args: { vault: string; output: string }): Promise<number> {
+export function selectSeedProfiles(profiles: SeedProfile[], ruleset?: string, scenario?: string): SeedProfile[] { return profiles.filter((profile) => (ruleset === undefined || profile.ruleset === ruleset) && (scenario === undefined || profile.scenarioId === scenario)); }
+export function optionMatchesIdentity(option: Pick<CharacterSourceOption, 'sourcePath'|'id'|'identifier'|'name'>, identity: string): boolean { const normalized = identity.toLocaleLowerCase(); return [option.sourcePath, option.id, option.identifier, option.name].some((value) => value.toLocaleLowerCase() === normalized); }
+
+export async function runHarness(args: { vault: string; output: string; mode?: string; ruleset?: string; scenario?: string; option?: string }): Promise<number> {
   const runId = `run-${new Date().toISOString().replace(/[-:.TZ]/g,'').slice(0,14)}`;
   const outputRoot = resolve(args.output || '.planning/output', runId);
   const repoRoot = process.cwd();
@@ -21,6 +25,8 @@ export async function runHarness(args: { vault: string; output: string }): Promi
   const outputRel = relative(allowedOutput, outputRoot);
   if (outputRel.startsWith('..') || isAbsolute(outputRel)) throw new Error(`Output must remain under ${allowedOutput}`);
   const vault = resolve(args.vault || 'TEST-Vault');
+  const mode = args.mode ?? 'seed';
+  const selectedFilters = { ...(args.ruleset ? { ruleset: args.ruleset } : {}), ...(args.scenario ? { scenario: args.scenario } : {}), ...(args.option ? { option: args.option } : {}) };
   const profiles = JSON.parse(await readFile(resolve(repoRoot, 'tools/character-harness-seeds.json'),'utf8')).profiles as SeedProfile[];
   const harnessVersion = (JSON.parse(await readFile(resolve(repoRoot, 'package.json'),'utf8')) as { version: string }).version;
   await mkdir(outputRoot, { recursive: true });
@@ -28,10 +34,30 @@ export async function runHarness(args: { vault: string; output: string }): Promi
   let sourceError: string | undefined;
   try { runtime = await openHarnessSources(vault); } catch (error) { sourceError = error instanceof Error ? error.message : String(error); }
   const scenarios: ManifestScenario[] = [];
-  for (const profile of profiles) {
+  let inventory: unknown;
+  const runDiagnostics: Array<{stage:string;source:string;message:string}> = [];
+  if (!['seed','bounded','inventory'].includes(mode)) runDiagnostics.push({stage:'arguments',source:'--mode',message:`Unsupported run mode: ${mode}`});
+  if (runtime === undefined) runDiagnostics.push({stage:'source-init',source:'.obsidian/plugins/guided-character-sheet/source-sync-manifest.json',message:sourceError??'Test Vault source unavailable'});
+  if (mode !== 'inventory' && args.option !== undefined) runDiagnostics.push({stage:'arguments',source:'--option',message:'--option is only supported in inventory mode.'});
+  if (args.ruleset !== undefined && args.ruleset !== '2014' && args.ruleset !== '2024') runDiagnostics.push({stage:'arguments',source:'--ruleset',message:`Unsupported ruleset: ${args.ruleset}`});
+  if (runtime !== undefined && mode === 'inventory' && runDiagnostics.length === 0) {
+    const entries: Array<{ruleset:CharacterRuleset;family:'species'|'class'|'background';option:CharacterSourceOption}> = [];
+    for (const ruleset of (args.ruleset ? [args.ruleset as CharacterRuleset] : ['2014','2024'] as CharacterRuleset[])) {
+      const [speciesOptions,classOptions,backgroundOptions]=await Promise.all([runtime.reader.listOrigins(ruleset),runtime.reader.listClasses(ruleset),runtime.reader.listBackgrounds(ruleset)]);
+      entries.push(...speciesOptions.map((option)=>({ruleset,family:'species' as const,option})),...classOptions.map((option)=>({ruleset,family:'class' as const,option})),...backgroundOptions.map((option)=>({ruleset,family:'background' as const,option})));
+    }
+    const filtered=entries.filter((entry)=>args.option===undefined||optionMatchesIdentity(entry.option,args.option));
+    if(args.option!==undefined&&filtered.length===0)runDiagnostics.push({stage:'inventory-filter',source:args.option,message:'No supported source option matched the requested identity.'});
+    inventory=filtered.map(({ruleset,family,option})=>({ruleset,family,sourcePath:option.sourcePath,id:option.id,identifier:option.identifier,name:option.name})).sort((a,b)=>a.ruleset.localeCompare(b.ruleset)||a.family.localeCompare(b.family)||a.sourcePath.localeCompare(b.sourcePath)||a.identifier.localeCompare(b.identifier));
+    if(runDiagnostics.length===0)await writeFile(join(outputRoot,'inventory.json'),`${JSON.stringify(inventory,null,2)}\n`,'utf8');
+  }
+  const selectedProfiles=mode==='inventory'?[]:selectSeedProfiles(profiles,args.ruleset,args.scenario);
+  if(mode!=='inventory'&&runDiagnostics.length===0&&(args.scenario!==undefined&&selectedProfiles.length===0||args.ruleset!==undefined&&selectedProfiles.length===0))runDiagnostics.push({stage:'profile-filter',source:args.scenario??args.ruleset??'filters',message:'No seed profile matched the requested selection.'});
+  for (const profile of runDiagnostics.length>0?[]:selectedProfiles) {
     const record: ManifestScenario = { scenarioId: profile.scenarioId, ruleset: profile.ruleset, status: 'failure', diagnostics: [] };
     try {
-      record.characterFile = `${profile.scenarioId}.json`;
+      record.characterFile = `${profile.ruleset}/${profile.scenarioId}.json`;
+      await mkdir(resolve(outputRoot,profile.ruleset),{recursive:true});
       if (runtime === undefined) throw new Error(sourceError ?? 'Test Vault source runtime is unavailable');
       const document = await replayScenario(profile, runtime);
       const target = resolve(outputRoot, record.characterFile);
@@ -44,7 +70,8 @@ export async function runHarness(args: { vault: string; output: string }): Promi
     }
     scenarios.push(record);
   }
-  const manifest = { runId, timestamp: new Date().toISOString(), runMode: 'seed', harnessVersion, selectedProfiles: profiles.map((profile) => profile.scenarioId), source: { snapshot: runtime?.snapshot ?? null, sourceDirectory: runtime === undefined ? '.obsidian/plugins/guided-character-sheet/sources' : relative(vault, runtime.sourceRoot).split(requireSeparator()).join('/') }, scenarios, status: scenarios.every((s) => s.status === 'success') ? 'success' : 'failure' };
+  if(runDiagnostics.length>0)scenarios.push(...(selectedProfiles.length?selectedProfiles:[{scenarioId:'selection-failure',ruleset:(args.ruleset==='2024'?'2024':'2014') as CharacterRuleset}]).map((profile)=>({scenarioId:profile.scenarioId,ruleset:profile.ruleset,status:'failure' as const,diagnostics:runDiagnostics})));
+  const manifest = { runId, timestamp: new Date().toISOString(), runMode: mode, harnessVersion, selectedFilters, selectedProfiles: selectedProfiles.map((profile) => profile.scenarioId), ...(inventory===undefined?{}:{inventoryFile:'inventory.json',inventoryCount:Array.isArray(inventory)?inventory.length:0}), source: { snapshot: runtime?.snapshot ?? null, sourceDirectory: runtime === undefined ? '.obsidian/plugins/guided-character-sheet/sources' : relative(vault, runtime.sourceRoot).split(requireSeparator()).join('/') }, scenarios, status: scenarios.every((s) => s.status === 'success') ? 'success' : 'failure' };
   await writeFile(join(outputRoot,'manifest.json'), `${JSON.stringify(manifest,null,2)}\n`, 'utf8');
   console.log(`Character harness ${manifest.status}: ${outputRoot}`);
   for (const scenario of scenarios) for (const diagnostic of scenario.diagnostics) console.error(`${scenario.scenarioId} [${diagnostic.stage}] ${diagnostic.source}: ${diagnostic.message}`);

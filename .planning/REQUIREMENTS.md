@@ -61,11 +61,11 @@ Deferred until exhaustive v1 generation is stable.
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | RUN-01 | Phase 1 | Complete |
-| RUN-02 | Phase 2 | Pending |
+| RUN-02 | Phase 2 | Complete |
 | RUN-03 | Phase 1 | Complete |
 | RUN-04 | Phase 1 | Complete |
 | RUN-05 | Phase 1 | Complete |
-| COV-01 | Phase 2 | Pending |
+| COV-01 | Phase 2 | Complete |
 | COV-02 | Phase 3 | Pending |
 | COV-03 | Phase 3 | Pending |
 | COV-04 | Phase 3 | Pending |
@@ -75,7 +75,7 @@ Deferred until exhaustive v1 generation is stable.
 | LVL-01 | Phase 4 | Pending |
 | LVL-02 | Phase 4 | Pending |
 | LVL-03 | Phase 4 | Pending |
-| OUT-01 | Phase 2 | Pending |
+| OUT-01 | Phase 2 | Complete |
 | OUT-02 | Phase 5 | Pending |
 | OUT-03 | Phase 5 | Pending |
 | OUT-04 | Phase 5 | Pending |
