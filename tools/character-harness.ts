@@ -18,6 +18,7 @@ import { isRecord } from '../src/foundry-utils';
 
 interface SeedProfile { scenarioId: string; ruleset: CharacterRuleset; species: { sourcePath: string; choices: Record<string,string[]>; spellChoices?: Record<string,string[]>; spellAbilities?: Record<string,string>; featAdvancementId?: string; featId?: string; size?: string }; class: { sourcePath: string; choices: Record<string,string[]>; abilitySelections?:Record<string,{assignments:Record<string,number>}>; spellAbilities?:Record<string,string> }; background: { sourcePath: string; languages: string[]; abilityScores?: Record<string,number>; grantedFeatChoices?:Record<string,string[]>; grantedFeatAbilities?:Record<string,string> }; abilityScores: { method: 'standard-array'; base: Record<string,number>; manual: Record<string,number> }; equipment: { class: string; background: string; classSelections?:Record<string,string>; backgroundSelections?:Record<string,string> }; }
 interface ManifestScenario { scenarioId: string; ruleset: CharacterRuleset; status: 'success'|'failure'; characterFile?: string; levels?: Array<{level:number;status:string}>; diagnostics: Array<{stage:string;source?:string;message:string}>; }
+interface ManifestCoverage { scenarioId:string; ruleset:CharacterRuleset; species:string; class:string; background:string; status:'planned'|'generated'|'unsupported'|'failed'; }
 
 export function selectSeedProfiles(profiles: SeedProfile[], ruleset?: string, scenario?: string): SeedProfile[] { return profiles.filter((profile) => (ruleset === undefined || profile.ruleset === ruleset) && (scenario === undefined || profile.scenarioId === scenario)); }
 export function optionMatchesIdentity(option: Pick<CharacterSourceOption, 'sourcePath'|'id'|'identifier'|'name'>, identity: string): boolean { const normalized = identity.toLocaleLowerCase(); return [option.sourcePath, option.id, option.identifier, option.name].some((value) => value.toLocaleLowerCase() === normalized); }
@@ -177,7 +178,7 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
   if(runDiagnostics.length>0)scenarios.push(...(selectedProfiles.length?selectedProfiles:[{scenarioId:'selection-failure',ruleset:(args.ruleset==='2024'?'2024':'2014') as CharacterRuleset}]).map((profile)=>({scenarioId:profile.scenarioId,ruleset:profile.ruleset,status:'failure' as const,diagnostics:runDiagnostics})));
   const manifest = { runId, timestamp: new Date().toISOString(), runMode: mode, harnessVersion, selectedFilters, ...(coverage===undefined?{}:{coverageFile:'coverage.json',coverageCount:coverage.length,coverageStatusCounts:args.dryRun?{planned:coverage.length}:{generated:coverage.filter((entry)=>entry.status==='generated').length,failed:coverage.filter((entry)=>entry.status==='failed').length,unsupported:coverage.filter((entry)=>entry.status==='unsupported').length}}), selectedProfiles: selectedProfiles.map((profile) => profile.scenarioId), ...(inventory===undefined?{}:{inventoryFile:'inventory.json',inventoryCount:Array.isArray(inventory)?inventory.length:0}), ...(choiceInventory===undefined?{}:{choiceInventoryFile:'choices.json'}), summaryFile:'summary.md', source: { snapshot: runtime?.snapshot ?? null, sourceDirectory: runtime === undefined ? '.obsidian/plugins/guided-character-sheet/sources' : relative(vault, runtime.sourceRoot).split(requireSeparator()).join('/') }, scenarios, status: scenarios.every((s) => s.status === 'success')&&runDiagnostics.length===0 ? 'success' : 'failure' };
   await writeFile(join(outputRoot,'manifest.json'), `${JSON.stringify(manifest,null,2)}\n`, 'utf8');
-  await writeFile(join(outputRoot,'summary.md'),renderHarnessSummary(manifest),'utf8');
+  await writeFile(join(outputRoot,'summary.md'),renderHarnessSummary({...manifest,tupleCoverage:coverage}),'utf8');
   console.log(`Character harness ${manifest.status}: ${outputRoot}`);
   for (const scenario of scenarios) for (const diagnostic of scenario.diagnostics) console.error(`${scenario.scenarioId} [${diagnostic.stage}] ${diagnostic.source}: ${diagnostic.message}`);
   return manifest.status === 'success' ? 0 : 1;
@@ -188,6 +189,7 @@ export function renderHarnessSummary(manifest: {
   source: { snapshot: unknown; sourceDirectory: string };
   scenarios: Array<{ scenarioId: string; ruleset: string; status: string; characterFile?: string; levels?: Array<{level:number;status:string}>; diagnostics: Array<{ stage: string; source?: string; message: string }> }>;
   coverageStatusCounts?: { planned?: number; generated?: number; failed?: number; unsupported?: number };
+  tupleCoverage?: ManifestCoverage[];
   coverageCount?: number; inventoryCount?: number; choiceInventoryFile?: string;
 }): string {
   const lines = [
@@ -210,6 +212,12 @@ export function renderHarnessSummary(manifest: {
   if (manifest.coverageStatusCounts) {
     const coverage = Object.entries(manifest.coverageStatusCounts).filter((entry): entry is [string, number] => typeof entry[1] === 'number').sort(([left], [right]) => left.localeCompare(right));
     lines.push('', '## Tuple coverage', '', ...coverage.map(([status, count]) => `- ${status}: ${count}`));
+  }
+  if(manifest.tupleCoverage&&manifest.tupleCoverage.length>0){
+    lines.push('', '## Tuple outcomes', '', '| Ruleset | Scenario | Status | Species | Class | Background |', '| --- | --- | --- | --- | --- | --- |', ...manifest.tupleCoverage.map((entry)=>`| ${entry.ruleset} | \`${entry.scenarioId}\` | ${entry.status} | \`${entry.species}\` | \`${entry.class}\` | \`${entry.background}\` |`));
+    const optionOutcomes=new Map<string,Map<string,number>>();
+    for(const entry of manifest.tupleCoverage)for(const [family,source] of [['species',entry.species],['class',entry.class],['background',entry.background]]){const key=`${entry.ruleset} · ${family} · ${source}`;const statuses=optionOutcomes.get(key)??new Map<string,number>();statuses.set(entry.status,(statuses.get(entry.status)??0)+1);optionOutcomes.set(key,statuses);}
+    lines.push('', '## Option coverage', '', '| Ruleset, option type, and source | Outcomes |', '| --- | --- |', ...[...optionOutcomes].sort(([left],[right])=>left.localeCompare(right)).map(([key,statuses])=>`| \`${key}\` | ${[...statuses].sort(([left],[right])=>left.localeCompare(right)).map(([status,count])=>`${status}: ${count}`).join(', ')} |`));
   }
   const levelGroups=new Map<string,Map<string,number>>();
   for(const scenario of manifest.scenarios)for(const entry of scenario.levels??[]){const group=levelGroups.get(`${scenario.ruleset} · level ${entry.level}`)??new Map<string,number>();group.set(entry.status,(group.get(entry.status)??0)+1);levelGroups.set(`${scenario.ruleset} · level ${entry.level}`,group);}

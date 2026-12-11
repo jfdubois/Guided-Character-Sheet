@@ -105,6 +105,18 @@ npm run character-harness -- --mode progression --ruleset 2024 \
 
 The all-class command writes one report per class at `progression/<ruleset>/<class>.json`, including class spell progression, source advancement eligibility, support status, and diagnostics for each level. Each level also lists the interactive class prompt kinds, choice counts, and source-backed options currently exposed by the production class configuration. For selected seed profiles or source-backed tuples, the harness first replays and validates level-one creation, then writes `progression/<scenario>/levels.json` plus parsed character-document projections at `progression/<scenario>/levels/level-NN.json`, using that profile's ability scores. Newly available class prompts are answered with deterministic source-backed candidates where the production configuration exposes their options. Tuple filters can be partial; the harness expands omitted dimensions and supports both rulesets when `--ruleset` is omitted. `--max-scenarios` defaults to 1000 for filtered tuple runs; exceeding the cap fails before progression output is generated, while `--max-scenarios 0` removes it. The level reports and wrapper mark `characterJsonGenerated: false`: projections are not finalized level-up characters, and hit-point history is not generated. Per-level readiness diagnostics identify unsupported or missing selections; a level projection or the overall scenario can therefore be marked unsuccessful even when the document parses. Any unsupported projection or readiness gap returns nonzero while retaining reports.
 
+## Turning a finding into a regression
+
+Use `summary.md` to locate the failure stage and affected source path, then inspect `manifest.json` and the scenario's level report for the diagnostic. Re-run only that source-backed tuple with explicit ruleset/species/class/background filters so the failure is reproducible without changing seed profiles. Keep generated run files under the ignored `.planning/output/` folder.
+
+Classify the finding before changing production code:
+
+- **Source baseline gap:** the referenced Foundry record or required source pack is absent from the Test Vault download. Confirm the installed snapshot and records first. Do not fill the gap with a copied record or guessed replacement.
+- **Reader or adapter gap:** the record exists in the Test Vault source tree, but the production source index cannot resolve or interpret it. Add a small synthetic fixture that preserves only the relevant structure, then test the production reader or adapter.
+- **Transformation or readiness defect:** the source record is available, but a production builder, validator, or document parser returns the wrong result. Add a reduced synthetic regression test around that production boundary and re-run the exact harness tuple.
+
+Synthetic fixtures must be authored from scratch and must not contain copied Foundry records. Do not stage `.planning/output/`, the Test Vault, downloaded pack sources, UUID lookup files, or source-sync manifests. After a fix, retain both the targeted regression test and filtered harness result as evidence. A green class-only projection report does not prove every species/class/background character tuple is ready.
+
 To replay newly available class prompt options at their source levels, select any combination of species, class, and background filters. At least one filter is required unless you use a named seed scenario. Omitted selectors expand across matching source options; if no ruleset is provided, both rulesets are considered and never mixed:
 
 ```sh

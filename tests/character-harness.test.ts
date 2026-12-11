@@ -12,7 +12,7 @@ async function temporaryVault(): Promise<string> { const root = await mkdtemp(jo
 
 describe('bounded harness filters', () => {
   it('renders a concise human-readable outcome and diagnostic summary', () => {
-    const summary=renderHarnessSummary({runId:'run-1',runMode:'exhaustive',harnessVersion:'0.1.0',status:'failure',selectedFilters:{ruleset:'2014'},source:{snapshot:{systemVersion:'6.0.0'},sourceDirectory:'sources'},coverageCount:2,coverageStatusCounts:{generated:1,unsupported:1},scenarios:[{scenarioId:'sample',ruleset:'2014',status:'failure',levels:[{level:1,status:'ready'},{level:2,status:'unsupported'}],diagnostics:[{stage:'source-read',source:'packs/example.yml',message:'Unsupported field'}]}]});
+    const summary=renderHarnessSummary({runId:'run-1',runMode:'exhaustive',harnessVersion:'0.1.0',status:'failure',selectedFilters:{ruleset:'2014'},source:{snapshot:{systemVersion:'6.0.0'},sourceDirectory:'sources'},coverageCount:2,coverageStatusCounts:{generated:1,unsupported:1},tupleCoverage:[{scenarioId:'2014-human-fighter-acolyte',ruleset:'2014',species:'packs/_source/races/human.yml',class:'packs/_source/classes/fighter.yml',background:'packs/_source/backgrounds/acolyte.yml',status:'generated'}],scenarios:[{scenarioId:'sample',ruleset:'2014',status:'failure',levels:[{level:1,status:'ready'},{level:2,status:'unsupported'}],diagnostics:[{stage:'source-read',source:'packs/example.yml',message:'Unsupported field'}]}]});
     expect(summary).toContain('| 2014 | 0 | 1 | 1 |');
     expect(summary).toContain('- generated: 1');
     expect(summary).toContain('## Failure categories');
@@ -21,6 +21,9 @@ describe('bounded harness filters', () => {
     expect(summary).toContain('packs/example.yml');
     expect(summary).toContain('## Level coverage');
     expect(summary).toContain('2014 · level 2');
+    expect(summary).toContain('## Tuple outcomes');
+    expect(summary).toContain('2014-human-fighter-acolyte');
+    expect(summary).toContain('## Option coverage');
   });
   it('counts Cartesian prompt choices and rejects unsafe estimates', () => {
     expect(countChoiceCombinations([{options:2},{options:3},{options:1}])).toBe(6);
