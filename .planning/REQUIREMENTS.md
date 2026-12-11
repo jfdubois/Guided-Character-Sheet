@@ -66,9 +66,9 @@ Deferred until exhaustive v1 generation is stable.
 | RUN-04 | Phase 1 | Complete |
 | RUN-05 | Phase 1 | Complete |
 | COV-01 | Phase 2 | Complete |
-| COV-02 | Phase 3 | Pending |
-| COV-03 | Phase 3 | Pending |
-| COV-04 | Phase 3 | Pending |
+| COV-02 | Phase 3 | Partial |
+| COV-03 | Phase 3 | Partial |
+| COV-04 | Phase 3 | Partial |
 | GEN-01 | Phase 1 | Complete |
 | SIM-01 | Phase 1 | Complete |
 | GEN-02 | Phase 1 | Complete |
@@ -79,7 +79,7 @@ Deferred until exhaustive v1 generation is stable.
 | OUT-02 | Phase 5 | Pending |
 | OUT-03 | Phase 5 | Pending |
 | OUT-04 | Phase 5 | Pending |
-| OUT-05 | Phase 3 | Pending |
+| OUT-05 | Phase 3 | Complete |
 
 **Coverage:**
 - v1 requirements: 20 total

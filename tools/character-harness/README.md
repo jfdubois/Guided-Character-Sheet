@@ -12,7 +12,7 @@ Each profile replays ruleset, species and species choices, class and class choic
 
 Artifacts are written below `.planning/output/` (or a contained `--output <directory>` override). Each run has one character JSON per successful profile and a `manifest.json` containing the source snapshot and any stage diagnostics. Character JSON is deterministic for a given profile and source snapshot; the timestamp is manifest-only. A failed profile has no character file and causes a nonzero exit. The output directory is git-ignored.
 
-The initial run contains only two representative level-one seeds, one per ruleset. It is not exhaustive option coverage or level 1–20 validation; later project phases extend the same replay path for bounded option matrices and progression.
+The default run contains two representative level-one seeds, one per ruleset. It does not run the full matrix or claim to validate level 1–20 progression.
 
 ## Inventory and bounded runs
 
@@ -35,3 +35,25 @@ npm run character-harness -- --mode bounded --ruleset 2014 --scenario 2014-human
 ```
 
 Inventory mode writes a sorted `inventory.json`. Bounded runs write characters beneath `2014/` or `2024/` in the run directory. Unknown option and scenario filters are reported in the manifest and return a nonzero process status.
+
+## Exhaustive option matrix
+
+Preview the ruleset-safe species × class × background product without generating characters:
+
+```sh
+npm run character-harness -- --mode exhaustive --dry-run
+```
+
+Generate one deterministic candidate for each tuple, or narrow the run while diagnosing a source path:
+
+```sh
+npm run character-harness -- --mode exhaustive --ruleset 2024 --species packs/_source/origins24/species/human.yml --class packs/_source/classes24/fighter/fighter.yml --background packs/_source/origins24/backgrounds/acolyte.yml
+```
+
+Each tuple gets a coverage row and, when production configuration and readiness validation succeed, a character JSON. Non-success rows carry an unsupported or failed classification and diagnostics. Dry runs write `coverage.json` with `planned` rows; generated runs write `coverage.json`, character files, and `manifest.json` beneath the ignored output root. Filters accept source path, record ID, identifier, or display name. Ruleset families are never crossed.
+
+Exhaustive generation currently chooses one deterministic first-valid path through each creation prompt. It does not yet enumerate every alternate branch of multi-select prompts, equipment alternatives, subclass choices, or spell choices; therefore a successful tuple is evidence for that candidate path, not proof that every character configuration for those options works. The entire matrix was not run during harness development. The current Test Vault inventory dry run enumerated 780 tuples (108 for 2014 and 672 for 2024).
+
+## Level progression
+
+The harness currently generates finalized level-one creation documents. It does not yet emit validated level-specific character JSON for levels 2–20. The production code has class-level preview/progression projection helpers, but raising a character level also requires level-appropriate choices and hit-point history. Those choices must be replayed and validated before the harness can report a level as generated. Until that work lands, do not interpret level-one outputs as level-up validation.

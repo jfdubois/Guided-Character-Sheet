@@ -3,7 +3,7 @@ import { unlink, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
 
-const options = { vault: 'TEST-Vault', output: '.planning/output', mode: 'seed', ruleset: undefined, scenario: undefined, option: undefined };
+const options = { vault: 'TEST-Vault', output: '.planning/output', mode: 'seed', ruleset: undefined, scenario: undefined, option: undefined, dryRun: false, species: undefined, classPath: undefined, background: undefined };
 for (let index = 2; index < process.argv.length; index += 1) {
   const argument = process.argv[index];
   if (argument === '--vault' && process.argv[index + 1]) options.vault = process.argv[++index];
@@ -12,6 +12,10 @@ for (let index = 2; index < process.argv.length; index += 1) {
   else if (argument === '--ruleset' && process.argv[index + 1]) options.ruleset = process.argv[++index];
   else if (argument === '--scenario' && process.argv[index + 1]) options.scenario = process.argv[++index];
   else if (argument === '--option' && process.argv[index + 1]) options.option = process.argv[++index];
+  else if (argument === '--dry-run') options.dryRun = true;
+  else if (argument === '--species' && process.argv[index + 1]) options.species = process.argv[++index];
+  else if (argument === '--class' && process.argv[index + 1]) options.classPath = process.argv[++index];
+  else if (argument === '--background' && process.argv[index + 1]) options.background = process.argv[++index];
   else { console.error(`Unknown or incomplete argument: ${argument}`); process.exitCode = 2; process.exit(); }
 }
 const result = await build({ entryPoints: ['tools/character-harness.ts'], bundle: true, platform: 'node', format: 'cjs', target: 'node22', write: false });

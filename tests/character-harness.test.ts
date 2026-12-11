@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openHarnessSources } from '../tools/character-harness-source';
 import { optionMatchesIdentity, selectSeedProfiles } from '../tools/character-harness';
+import { enumerateExhaustiveTriples } from '../tools/character-harness-exhaustive';
 
 const temporaryRoots: string[] = [];
 afterEach(async () => { await Promise.all(temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))); });
@@ -14,6 +15,13 @@ describe('bounded harness filters', () => {
     const profiles = [{ scenarioId: 'seed-2014', ruleset: '2014' }, { scenarioId: 'seed-2024', ruleset: '2024' }] as never;
     expect(selectSeedProfiles(profiles, '2014').map((profile) => profile.scenarioId)).toEqual(['seed-2014']);
     expect(selectSeedProfiles(profiles, '2014', 'missing')).toEqual([]);
+  });
+  it('enumerates ruleset-specific exhaustive products in deterministic order', () => {
+    const species = [{sourcePath:'s',id:'s1',identifier:'human',name:'Human'}];
+    const classes = [{sourcePath:'c',id:'c1',identifier:'fighter',name:'Fighter',ruleset:'2014' as const}];
+    const backgrounds = [{sourcePath:'b',id:'b1',identifier:'acolyte',name:'Acolyte'}];
+    expect(enumerateExhaustiveTriples(['2014'],{'2014':{species,classes,backgrounds}})).toMatchObject([{scenarioId:'2014-human-fighter-acolyte',ruleset:'2014'}]);
+    expect(enumerateExhaustiveTriples([],{})).toEqual([]);
   });
   it('matches inventory by exact stable identity fields', () => {
     const option = { sourcePath: 'packs/_source/races/human.yml', id: 'abc', identifier: 'human', name: 'Human' };

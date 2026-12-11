@@ -8,7 +8,7 @@ Build a companion harness that first generates one real character document throu
 
 - [x] **Phase 1: End-to-end seed run** - Replay manual selections without Obsidian, using the Test Vault's downloaded source baseline, and generate deterministic character JSON through production logic.
 - [x] **Phase 2: Option inventory and bounded outputs** - Enumerate 2014/2024 options and produce reviewable JSON for selectable bounded scenarios.
-- [ ] **Phase 3: Exhaustive option and choice matrix** - Exercise every valid ruleset-compatible species, class, background, and source-defined creation choice combination.
+- [ ] **Phase 3: Exhaustive option and choice matrix** - Enumerate ruleset-safe species/class/background tuples, then expand to every source-defined creation-choice branch.
 - [ ] **Phase 4: Level 1–20 progression checks** - Evaluate each generated scenario by level where supported and report source-backed eligibility gaps.
 - [ ] **Phase 5: Analysis and feedback outputs** - Deliver deterministic machine-readable and human-readable reports that feed findings into main-project fixes and regression tests.
 
@@ -49,6 +49,7 @@ Build a companion harness that first generates one real character document throu
 2. Source-defined creation choices needed to finalize each scenario are enumerated, and scenario IDs make each combination reproducible.
 3. Coverage accounting distinguishes discovered, generated, incompatible, unsupported, and failed cases and gives a reason for every non-generated case.
 4. Documentation explains exhaustive mode and its output volume; implementation does not require the full matrix to be run during delivery.
+**Current delivery:** Tuple inventory and deterministic representative candidate generation are available. Alternate choice-branch enumeration and explicit incompatible classification remain open; one successful candidate does not prove all choice paths.
 **Plans:** TBD
 
 ### Phase 4: Level 1–20 progression checks
