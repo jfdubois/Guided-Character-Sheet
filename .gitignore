@@ -44,3 +44,5 @@ secrets.json
 
 # Local Obsidian development vault, generated characters, and plugin data.
 /TEST-Vault/
+
+/.planning/output/

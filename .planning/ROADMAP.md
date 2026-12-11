@@ -6,7 +6,7 @@ Build a companion harness that first generates one real character document throu
 
 ## Phases
 
-- [ ] **Phase 1: End-to-end seed run** - Replay manual selections without Obsidian, using the Test Vault's downloaded source baseline, and generate deterministic character JSON through production logic.
+- [x] **Phase 1: End-to-end seed run** - Replay manual selections without Obsidian, using the Test Vault's downloaded source baseline, and generate deterministic character JSON through production logic.
 - [ ] **Phase 2: Option inventory and bounded outputs** - Enumerate 2014/2024 options and produce reviewable JSON for selectable bounded scenarios.
 - [ ] **Phase 3: Exhaustive option and choice matrix** - Exercise every valid ruleset-compatible species, class, background, and source-defined creation choice combination.
 - [ ] **Phase 4: Level 1–20 progression checks** - Evaluate each generated scenario by level where supported and report source-backed eligibility gaps.
@@ -25,7 +25,7 @@ Build a companion harness that first generates one real character document throu
 3. The generated document contains the selected ruleset, Foundry provenance, and stable species/class/background references required by the main project's model.
 4. The scenario explicitly replays the plugin's manual selection sequence: ruleset, species, class, background, and required choices, invoking production configuration and validation logic at each step.
 5. Repeating the same seed run produces the same scenario identity and equivalent ordered JSON output; missing Test Vault source data produces a clear failure rather than an external-checkout fallback.
-**Plans:** TBD
+**Plans:** 1 complete (`01-01-PLAN.md`)
 
 ### Phase 2: Option inventory and bounded outputs
 **Goal:** A developer can inspect source-backed option coverage and generate a manageable output set while iterating on individual adapters.
@@ -82,8 +82,8 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. End-to-end seed run | 0/TBD | Not started | - |
-| 2. Option inventory and bounded outputs | 0/TBD | Not started | - |
+| 1. End-to-end seed run | 1/1 | Complete | 2026-12-11 |
+| 2. Option inventory and bounded outputs | 0/TBD | Ready | - |
 | 3. Exhaustive option and choice matrix | 0/TBD | Not started | - |
 | 4. Level 1–20 progression checks | 0/TBD | Not started | - |
 | 5. Analysis and feedback outputs | 0/TBD | Not started | - |

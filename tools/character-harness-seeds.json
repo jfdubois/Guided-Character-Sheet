@@ -1,0 +1,22 @@
+{
+  "profiles": [
+    {
+      "scenarioId": "2014-human-fighter-acolyte-level-1",
+      "ruleset": "2014",
+      "species": { "sourcePath": "packs/_source/races/human/human.yml", "choices": { "HI6r4Y6KjHND0i53": ["languages:standard:elvish"] }, "size": "med" },
+      "class": { "sourcePath": "packs/_source/classes/fighter.yml", "choices": { "JEZnz3P7ydbNAdwN": ["skills:ath", "skills:prc"], "3hmYTgl5rz8Y5Z0I": ["8YwPFv3UAPjWVDNf"] } },
+      "background": { "sourcePath": "packs/_source/backgrounds/acolyte.yml", "languages": ["languages:standard:gnomish", "languages:standard:draconic"] },
+      "abilityScores": { "method": "standard-array", "base": { "str": 15, "dex": 14, "con": 13, "int": 12, "wis": 10, "cha": 8 }, "manual": { "str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0, "cha": 0 } },
+      "equipment": { "class": "first-valid-option", "background": "first-valid-option" }
+    },
+    {
+      "scenarioId": "2024-human-fighter-soldier-level-1",
+      "ruleset": "2024",
+      "species": { "sourcePath": "packs/_source/origins24/species/human.yml", "choices": { "xIdIaWtTj1cBERln": ["skills:arc"] }, "featAdvancementId": "KB8IQLwyuL6SOFnv", "featId": "phbftAlert000000", "size": "med" },
+      "class": { "sourcePath": "packs/_source/classes24/fighter/fighter.yml", "choices": { "UaSYMl2io5kbXNOY": ["skills:ath", "skills:prc"], "mJnrjhWpEz2lMDq4": ["weapon:sim:club", "weapon:mar:longsword", "weapon:mar:shortsword"], "EmTANp6x6GfXFTmU": ["phbfstDefense000"] } },
+      "background": { "sourcePath": "packs/_source/origins24/backgrounds/soldier.yml", "languages": ["languages:standard:gnomish", "languages:standard:draconic"], "abilityScores": { "str": 2, "dex": 1 } },
+      "abilityScores": { "method": "standard-array", "base": { "str": 15, "dex": 14, "con": 13, "int": 12, "wis": 10, "cha": 8 }, "manual": { "str": 0, "dex": 0, "con": 0, "int": 0, "wis": 0, "cha": 0 } },
+      "equipment": { "class": "first-valid-option", "background": "first-valid-option" }
+    }
+  ]
+}

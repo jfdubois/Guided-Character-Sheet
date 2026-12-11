@@ -26,14 +26,13 @@ import { ManageItemsModal } from './manage-items-modal';
 import { mutableRecoveryProfiles, mutableResetForPeriod, recoverableResetForUses } from './resource-period';
 import type { FoundryUsesSummary } from './foundry-activity-summary';
 import { renderRepeatedDropdownChoice } from './selection-controls';
-import { buildBackgroundAbilityConfiguration, createBackgroundAbilitySelection, validateBackgroundAbilitySelection, type BackgroundAbilityConfiguration, type BackgroundAbilitySelection } from './background-ability-configuration';
+import { buildBackgroundAbilityConfiguration, createBackgroundAbilitySelection, type BackgroundAbilityConfiguration, type BackgroundAbilitySelection } from './background-ability-configuration';
 import { buildGrantedFeatConfiguration, getAvailableGrantedFeatSpellChoices, restoreGrantedFeatConfiguration, setGrantedFeatSpellChoice, setGrantedFeatSpellcastingAbility, toGrantedFeatSelection, validateGrantedFeatConfiguration, type GrantedFeatChoiceConfiguration, type GrantedFeatConfiguration, type GrantedFeatSelection } from './granted-feat-configuration';
 import { isCharacterSheetSection, projectCharacterSheet, type CharacterSheetSection, type CharacterSheetSources } from './character-sheet-model';
 import { renderCharacterSheet, type CharacterSheetCharacterOption } from './character-sheet-renderer';
 import type { InventoryProjectionValue } from './inventory-sheet-model';
 import { isFoundrySourceReference } from './foundry-source-reference';
-import type { SourceSnapshot } from './source-tree';
-import { collectExpertiseProficiencies, filterExpertiseCandidates, getExpertisePool, matchesAnySelector, validateExpertiseSelections } from './expertise-eligibility';
+import { collectExpertiseProficiencies, filterExpertiseCandidates, matchesAnySelector, validateExpertiseSelections } from './expertise-eligibility';
 import { getEligibleSpeciesFeatures } from './species-feature-eligibility';
 import { draconicSorceryHitPointsPerLevel } from './passive-effects';
 import { getEligibleClassFeatures, getEligibleClassScales } from './class-feature-eligibility';
@@ -81,11 +80,8 @@ export function mergeSpellSelections(selected: SpellChoiceSelection[], visibleOp
   return [...selected.filter((value) => typeof value === 'string' || !visible.has(spellSelectionKey(value))), ...visibleValues.map((value) => typeof value === 'string' ? value : { ...value })];
 }
 export interface BackgroundFeatureRenderCallout { name: string; description?: string; }
-export function getBackgroundLanguageOptions(summary: Pick<BackgroundSourceSummary, 'languages' | 'languageChoices'>): FoundryLanguageOption[] {
-  const fixed = new Set(summary.languages.map(languageSelectorKey)); fixed.add('common');
-  const seen = new Set<string>();
-  return summary.languageChoices.flatMap((choice) => choice.pool.flatMap((pool) => languageSelectorOptions(pool))).filter((option) => { const key = languageSelectorKey(option.value); if (fixed.has(key) || seen.has(key)) return false; seen.add(key); return true; });
-}
+import { getBackgroundLanguageOptions, validateCharacterCreationReadiness } from './character-creation-readiness';
+export { getBackgroundLanguageOptions, validateCharacterCreationReadiness } from './character-creation-readiness';
 export function getKnownLanguageKeys(document: CharacterDocument, sources: CharacterSheetSources): Set<string> {
   const values = new Set<string>();
   const add = (value: unknown): void => { if (typeof value === 'string' && value.startsWith('languages:')) values.add(languageSelectorKey(value)); };
@@ -2289,96 +2285,6 @@ export async function resolveWeaponLabels(sourceIndex: SourceIndex, selectors: R
 function speciesSizeLabel(value: string): string { return ({ tiny: 'Tiny', sm: 'Small', med: 'Medium', lg: 'Large', huge: 'Huge', grg: 'Gargantuan' }[value] ?? value); }
 
 function hasEquipmentChoice(nodes: EquipmentPackageNode[]): boolean { return nodes.some((node) => node.type === 'OR' && (node.children?.length ?? 0) > 1 || node.children !== undefined && hasEquipmentChoice(node.children)); }
-export function validateCharacterCreationReadiness(document: CharacterDocument, sources: CharacterSheetSources): string[] {
-  const errors: string[] = [];
-  if (document.ruleset === null) errors.push('Choose a ruleset before creating the character.');
-  if (document.origin === undefined) errors.push('Choose a species before creating the character.');
-  if (document.classProgressions?.length !== 1) errors.push('Choose exactly one class before creating the character.');
-  if (document.background === undefined) errors.push('Choose a background before creating the character.');
-  if (document.abilityScores === undefined) errors.push(document.abilityScoreDraft?.method === 'dice-rolling' ? 'Enter all six rolled scores between 3 and 18 before creating the character.' : document.abilityScoreDraft?.method === 'point-buy' ? 'Spend exactly 27 points on Point Buy before creating the character.' : document.abilityScoreDraft === undefined ? 'Assign ability scores before creating the character.' : 'Complete all six Standard Array assignments before creating the character.');
-  else if (document.abilityScores.method === 'dice-rolling') for (const ability of ABILITIES) if (!isValidRolledBase(document.abilityScores.base[ability])) errors.push(`Rolled ${abilityLabel(ability)} base score must be between 3 and 18.`);
-  if (document.inventory === undefined) errors.push('Choose starting equipment before creating the character.');
-  if (sources.species === undefined) errors.push('Species source is unavailable.'); if (sources.class === undefined) errors.push('Class source is unavailable.'); if (sources.background === undefined) errors.push('Background source is unavailable.');
-  if (errors.length > 0 || document.ruleset === null || document.abilityScores === undefined) return errors;
-  const snapshot: SourceSnapshot = { owner: 'foundryvtt', repo: 'dnd5e', branch: document.foundry.sourceBranch, commit: document.foundry.sourceCommit, systemVersion: document.foundry.systemVersion };
-  let restoredSpeciesConfiguration: SpeciesConfiguration | undefined;
-  let restoredClassConfiguration: ClassConfiguration | undefined;
-  if (sources.species !== undefined && document.origin !== undefined) {
-    const summary = { ...sources.species, source: { ...sources.species.source, identifier: sources.species.source.identifier ?? document.origin.identifier } };
-    const built = buildSpeciesConfiguration(summary, snapshot);
-    const source = { origin: document.origin, summary, grants: built.grants, choices: built.choices, spellChoices: built.spellChoices };
-    const restored = document.speciesConfiguration === undefined ? built : restoreSpeciesConfiguration(document.speciesConfiguration, source);
-    restoredSpeciesConfiguration = restored;
-    errors.push(...validateSpeciesConfiguration(restored, { ...source, snapshot }));
-  }
-  if (sources.class !== undefined && document.classProgressions?.length === 1) {
-    const progression = document.classProgressions[0];
-    try {
-      const built = buildClassConfiguration(sources.class, snapshot, progression.targetLevel);
-      const restored = restoreClassConfiguration(progression, { class: progression.class, summary: sources.class, configuration: built, snapshot });
-      restoredClassConfiguration = restored;
-      errors.push(...validateClassConfiguration(restored, { class: progression.class, summary: sources.class, configuration: built, snapshot }));
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : 'Unable to validate class configuration.');
-    }
-    const expertiseProficiencies = restoredClassConfiguration === undefined
-      ? []
-      : collectExpertiseProficiencies({ classSummary: sources.class, classConfiguration: restoredClassConfiguration, background: sources.background, speciesSummary: sources.species, speciesConfiguration: restoredSpeciesConfiguration });
-    const expertiseAdvancements = sources.class.advancements.filter((advancement) => {
-      const configuration = isRecord(advancement.raw.configuration) ? advancement.raw.configuration : undefined;
-      return advancement.type === 'Trait' && advancement.level <= progression.targetLevel && (advancement.classRestriction === undefined || advancement.classRestriction === 'primary') && configuration?.mode === 'expertise';
-    });
-    for (const advancement of expertiseAdvancements) {
-      const configuration = isRecord(advancement.raw.configuration) ? advancement.raw.configuration : undefined;
-      const expected = configuration === undefined ? undefined : typeof configuration.choices === 'number' ? configuration.choices : Array.isArray(configuration.choices) && isRecord(configuration.choices[0]) && typeof configuration.choices[0].count === 'number' ? configuration.choices[0].count : isRecord(configuration.choices) && isRecord(configuration.choices['1']) && typeof configuration.choices['1'].count === 'number' ? configuration.choices['1'].count : undefined;
-      const selection = (restoredClassConfiguration?.selections ?? progression.selections).find((candidate): candidate is Extract<ClassAdvancementSelection, { kind: 'expertise' }> => candidate.kind === 'expertise' && candidate.advancementId === advancement.id);
-      if (selection === undefined) {
-        if (expected !== undefined) errors.push(`Choose exactly ${expected} expertise skill${expected === 1 ? '' : 's'}.`);
-        continue;
-      }
-      if (expected !== undefined && selection.selected.length !== expected) errors.push(`Choose exactly ${expected} expertise skill${expected === 1 ? '' : 's'}.`);
-      errors.push(...validateExpertiseSelections(selection.selected, getExpertisePool(advancement), expertiseProficiencies, selectorLabel));
-    }
-  }
-  if (document.ruleset === '2024' && sources.background !== undefined) {
-    const progression = document.classProgressions?.[0];
-    const preBackground = calculateAbilityScores(document.abilityScores, sumAbilityBonuses(collectAbilityBonuses(sources.species!, sources.class!, progression, undefined)));
-    const preBackgroundScores = Object.fromEntries(ABILITIES.map((ability) => [ability, preBackground[ability].final])) as Record<Ability, number>;
-    const ability = buildBackgroundAbilityConfiguration(sources.background); if (ability.kind === 'choice') { if (document.backgroundChoices?.abilityScores === undefined) errors.push('Choose a background ability allocation before creating the character.'); else errors.push(...validateBackgroundAbilitySelection(ability, document.backgroundChoices.abilityScores, preBackgroundScores)); } else if (ability.kind === 'unsupported') errors.push(ability.reason);
-    const feat = buildGrantedFeatConfiguration(sources.background.grantedFeat); if (feat.kind === 'unsupported') errors.push(feat.reason); else if (feat.kind === 'choice') errors.push(...validateGrantedFeatConfiguration(restoreGrantedFeatConfiguration(feat, document.backgroundChoices?.grantedFeat)));
-  }
-  if (sources.background !== undefined) {
-    const required = sources.background.languageChoices.reduce((total, choice) => total + choice.count, 0);
-    const allowed = new Set(getBackgroundLanguageOptions(sources.background).map((option) => languageSelectorKey(option.value)));
-    const fixed = new Set(sources.background.languages.map(languageSelectorKey)); fixed.add('common');
-    const selected = document.backgroundChoices?.languages ?? [];
-    const keys = selected.map(languageSelectorKey);
-    if (keys.length !== required) errors.push(`Choose exactly ${required} background language${required === 1 ? '' : 's'}.`);
-    if (new Set(keys).size !== keys.length) errors.push('Background languages must be unique.');
-    if (keys.some((key) => fixed.has(key) || !allowed.has(key))) errors.push('Saved background language selection is not allowed by the current source.');
-  }
-  const known = new Set<string>([
-    ...(sources.class?.proficiencies?.languages ?? []),
-    ...(sources.background?.languages ?? []),
-  ].map(languageSelectorKey));
-  known.add('common');
-  const targetLevel = document.classProgressions?.[0]?.targetLevel ?? 1;
-  for (const advancement of sources.species?.advancements ?? []) if (advancement.level <= targetLevel) {
-    const configured = advancement.raw.configuration;
-    if (isRecord(configured) && Array.isArray(configured.grants)) for (const value of configured.grants) if (typeof value === 'string' && value.startsWith('languages:')) known.add(languageSelectorKey(value));
-  }
-  let duplicateLanguage = false;
-  const addSelectedLanguage = (value: string): void => {
-    if (!value.startsWith('languages:')) return;
-    const key = languageSelectorKey(value);
-    if (known.has(key)) duplicateLanguage = true;
-    known.add(key);
-  };
-  for (const value of getCurrentLevelSavedLanguageChoices(document, sources)) addSelectedLanguage(value);
-  for (const value of document.backgroundChoices?.languages ?? []) addSelectedLanguage(value);
-  if (duplicateLanguage) errors.push('Language choices must be unique across species, class, and background.');
-  errors.push(...validateAbilityScores(document.abilityScores)); return [...new Set(errors)];
-}
 export function collectFinalizationResources(document: CharacterDocument, classSummary: ClassSourceSummary, species: SpeciesSourceSummary, background: BackgroundSourceSummary, proficiencyBonus: number): CharacterResource[] {
   const resources = new Map<string, CharacterResource>();
   const classLevel = document.classProgressions?.find((progression) => progression.class.sourcePath === classSummary.source.sourcePath)?.targetLevel ?? 0;
