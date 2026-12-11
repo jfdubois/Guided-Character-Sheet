@@ -49,7 +49,7 @@ Build a companion harness that first generates one real character document throu
 2. Source-defined creation choices needed to finalize each scenario are enumerated, and scenario IDs make each combination reproducible.
 3. Coverage accounting distinguishes discovered, generated, incompatible, unsupported, and failed cases and gives a reason for every non-generated case.
 4. Documentation explains exhaustive mode and its output volume; implementation does not require the full matrix to be run during delivery.
-**Current delivery:** Tuple inventory, deterministic candidate generation, one-factor choice sweeps, and capped Cartesian replay are available. Array-valued multi-selects enumerate k-of-n subsets. Parent-dependent child prompts, full background ability-score distributions, and explicit incompatible classification remain open; one successful candidate does not prove all choice paths.
+**Current delivery:** Tuple inventory, deterministic candidate generation, one-factor choice sweeps, and capped Cartesian replay are available. Array-valued multi-selects enumerate k-of-n subsets; one-factor sweep discovers species spell children for each parent species selection. Parent-aware Cartesian generation, dependent background-feat choices, full background ability-score distributions, and explicit incompatible classification remain open; one successful candidate does not prove all choice paths.
 **Plans:** TBD
 
 ### Phase 4: Level 1–20 progression checks

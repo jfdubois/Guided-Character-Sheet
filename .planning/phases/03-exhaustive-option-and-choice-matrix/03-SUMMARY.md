@@ -23,11 +23,12 @@
 - Added a filtered `choices` mode that catalogs production species/class/background prompts, selectable source options, spell options, and equipment branches for one exact tuple. It is an inspection artifact; alternate branch replay remains open.
 - Added `choice-sweep` for one-prompt-at-a-time production replay on a filtered tuple, including equipment OR alternatives, spellcasting abilities, background ability assignments, and dependent species spell prompts. The 2014 Human/Fighter/Acolyte slice generated 72 of 73 branches; a source-listed Common selection failed the production duplicate-language validator because Human already grants Common. The 2024 Human/Fighter/Soldier slice generated all 146 branches.
 - Added capped `choice-cartesian` planning and streaming replay. Multi-select array dimensions now use the baseline selection size to count and enumerate k-of-n subsets. A Test Vault dry run of 2024 Human/Fighter/Soldier found 660,853,380,464,640 combinations; the default cap wrote the plan without generating a partial set. Full product execution remains intentionally unrun.
+- Extended `choice-sweep` to re-catalog dependent species spell prompts for each parent species choice and replay child spell and ability options under that parent. The 2024 Human/Fighter/Soldier sweep generated all 175 branches, including the Human Magic Initiate spell-list, spell, and casting-ability prompts.
 - Added a safe-integer guard for combination estimates and documented the generation cap, output behavior, and remaining conditional-choice limits.
 
 ## Remaining
 
-- Re-catalog dependent child choices for each parent branch and fully enumerate parent-aware background ability-score distributions.
+- Re-catalog dependent background-feat child choices, encode parent-child dependencies in Cartesian replay, and fully enumerate parent-aware background ability-score distributions.
 - Distinguish incompatible triples from other failed cases with explicit compatibility classification.
 - Generate or validate source-backed character progression at levels 2–20. Current output is level-one creation data only.
 - Produce the phase-five grouped human report and feedback workflow.
