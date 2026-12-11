@@ -24,7 +24,7 @@ export function selectSeedProfiles(profiles: SeedProfile[], ruleset?: string, sc
 export function optionMatchesIdentity(option: Pick<CharacterSourceOption, 'sourcePath'|'id'|'identifier'|'name'>, identity: string): boolean { const normalized = identity.toLocaleLowerCase(); return [option.sourcePath, option.id, option.identifier, option.name].some((value) => value.toLocaleLowerCase() === normalized); }
 
 export async function runHarness(args: { vault: string; output: string; mode?: string; ruleset?: string; scenario?: string; option?: string; dryRun?: boolean; species?:string; classPath?:string; background?:string;maxScenarios?:number }): Promise<number> {
-  const runId = `run-${new Date().toISOString().replace(/[-:.TZ]/g,'').slice(0,14)}`;
+  const runId = `run-${new Date().toISOString().replace(/[-:.TZ]/g,'').slice(0,17)}-${process.pid}`;
   const outputRoot = resolve(args.output || '.planning/output', runId);
   const repoRoot = process.cwd();
   const allowedOutput = resolve(repoRoot, '.planning/output');
@@ -43,10 +43,11 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
   let inventory: unknown;
   let choiceInventory: unknown;
   const runDiagnostics: Array<{stage:string;source:string;message:string}> = [];
-  if (!['seed','bounded','inventory','exhaustive','progression','progression-sweep','choices','choice-sweep','choice-cartesian'].includes(mode)) runDiagnostics.push({stage:'arguments',source:'--mode',message:`Unsupported run mode: ${mode}`});
+  if (!['seed','bounded','inventory','exhaustive','progression','progression-matrix','progression-sweep','choices','choice-sweep','choice-cartesian'].includes(mode)) runDiagnostics.push({stage:'arguments',source:'--mode',message:`Unsupported run mode: ${mode}`});
   if (runtime === undefined) runDiagnostics.push({stage:'source-init',source:'.obsidian/plugins/guided-character-sheet/source-sync-manifest.json',message:sourceError??'Test Vault source unavailable'});
   if (mode !== 'inventory' && args.option !== undefined && mode !== 'exhaustive') runDiagnostics.push({stage:'arguments',source:'--option',message:'--option is only supported in inventory mode.'});
   if (args.ruleset !== undefined && args.ruleset !== '2014' && args.ruleset !== '2024') runDiagnostics.push({stage:'arguments',source:'--ruleset',message:`Unsupported ruleset: ${args.ruleset}`});
+  if (mode === 'progression-matrix' && args.scenario) runDiagnostics.push({stage:'arguments',source:'--scenario',message:'progression-matrix operates on source tuples; use --mode progression for a named seed scenario.'});
   if((mode==='choices'||mode==='choice-sweep'||mode==='choice-cartesian')&&(!args.ruleset||!args.species||!args.classPath||!args.background))runDiagnostics.push({stage:'arguments',source:'--ruleset/--species/--class/--background',message:`${mode} requires one ruleset, species, class, and background filter.`});
   const hasProgressionTupleFilter=Boolean(args.species||args.classPath||args.background);if((mode==='progression'||mode==='progression-sweep')&&args.scenario&&hasProgressionTupleFilter)runDiagnostics.push({stage:'arguments',source:'--scenario/tuple filters',message:'Use either a seed scenario or tuple filters, not both.'});if(mode==='progression-sweep'&&!args.scenario&&!hasProgressionTupleFilter)runDiagnostics.push({stage:'arguments',source:'--species/--class/--background',message:'progression-sweep requires at least one source option filter or a named seed scenario.'});
   if(args.maxScenarios!==undefined&&(!Number.isInteger(args.maxScenarios)||args.maxScenarios<0))runDiagnostics.push({stage:'arguments',source:'--max-scenarios',message:'--max-scenarios must be a non-negative integer; use 0 for no cap.'});
@@ -81,11 +82,11 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
     coverage=triples.map((entry)=>({scenarioId:entry.scenarioId,ruleset:entry.ruleset,species:entry.species.sourcePath,class:entry.class.sourcePath,background:entry.background.sourcePath,status:'planned'}));
     if(runDiagnostics.length===0)await writeFile(join(outputRoot,'coverage.json'),`${JSON.stringify(coverage,null,2)}\n`,'utf8');
   }
-  let selectedProfiles=mode==='inventory'||mode==='exhaustive'||mode==='choices'||mode==='choice-sweep'||mode==='choice-cartesian'||mode==='progression'&&args.scenario===undefined||mode==='progression-sweep'&&args.scenario===undefined?[]:selectSeedProfiles(profiles,args.ruleset,args.scenario);
+  let selectedProfiles=mode==='inventory'||mode==='exhaustive'||mode==='choices'||mode==='choice-sweep'||mode==='choice-cartesian'||(mode==='progression'||mode==='progression-matrix')&&args.scenario===undefined||mode==='progression-sweep'&&args.scenario===undefined?[]:selectSeedProfiles(profiles,args.ruleset,args.scenario);
   if((mode==='seed'||mode==='bounded'||(mode==='progression'||mode==='progression-sweep')&&args.scenario!==undefined)&&runDiagnostics.length===0&&selectedProfiles.length===0)runDiagnostics.push({stage:'profile-filter',source:args.scenario??args.ruleset??'filters',message:'No seed profile matched the requested selection.'});
-  if(mode==='progression'&&runtime!==undefined&&runDiagnostics.length===0){
-    if(hasProgressionTupleFilter){const rulesets=args.ruleset?[args.ruleset as CharacterRuleset]:['2014','2024'] as CharacterRuleset[];const families={} as Record<CharacterRuleset,{species:CharacterSourceOption[];classes:ClassSourceOption[];backgrounds:CharacterSourceOption[]}>;for(const ruleset of rulesets){const [species,classes,backgrounds]=await Promise.all([runtime.reader.listOrigins(ruleset),runtime.reader.listClasses(ruleset),runtime.reader.listBackgrounds(ruleset)]);families[ruleset]={species,classes,backgrounds};}const triples=enumerateExhaustiveTriples(rulesets,families,undefined,{species:args.species,classPath:args.classPath,background:args.background});const cap=args.maxScenarios??1000;if(triples.length===0)runDiagnostics.push({stage:'progression-filter',source:'--species/--class/--background',message:'No source tuples matched the requested filters.'});else if(cap>0&&triples.length>cap)runDiagnostics.push({stage:'progression-filter-limit',source:'--max-scenarios',message:`Progression has ${triples.length} matching tuples, exceeding the limit ${cap}. Narrow the source filters or raise the limit.`});else{selectedProfiles=[];for(const triple of triples){try{selectedProfiles.push(await createCandidateProfile(triple,runtime));}catch(error){scenarios.push({scenarioId:triple.scenarioId,ruleset:triple.ruleset,status:'failure',diagnostics:[{stage:'progression-seed',source:`${triple.species.sourcePath}; ${triple.class.sourcePath}; ${triple.background.sourcePath}`,message:error instanceof Error?error.message:String(error)}]});}}}}
-    for(const profile of selectedProfiles){
+  if((mode==='progression'||mode==='progression-matrix')&&runtime!==undefined&&runDiagnostics.length===0){
+    if(hasProgressionTupleFilter||mode==='progression-matrix'){const rulesets=args.ruleset?[args.ruleset as CharacterRuleset]:['2014','2024'] as CharacterRuleset[];const families={} as Record<CharacterRuleset,{species:CharacterSourceOption[];classes:ClassSourceOption[];backgrounds:CharacterSourceOption[]}>;for(const ruleset of rulesets){const [species,classes,backgrounds]=await Promise.all([runtime.reader.listOrigins(ruleset),runtime.reader.listClasses(ruleset),runtime.reader.listBackgrounds(ruleset)]);families[ruleset]={species,classes,backgrounds};}const triples=enumerateExhaustiveTriples(rulesets,families,undefined,{species:args.species,classPath:args.classPath,background:args.background});const cap=args.maxScenarios??1000;if(triples.length===0)runDiagnostics.push({stage:'progression-filter',source:'--species/--class/--background',message:'No source tuples matched the requested filters.'});else if(!args.dryRun&&cap>0&&triples.length>cap)runDiagnostics.push({stage:'progression-filter-limit',source:'--max-scenarios',message:`Progression has ${triples.length} matching tuples, exceeding the limit ${cap}. Narrow the source filters or raise the limit.`});else{coverage=triples.map((triple)=>({scenarioId:triple.scenarioId,ruleset:triple.ruleset,species:triple.species.sourcePath,class:triple.class.sourcePath,background:triple.background.sourcePath,status:'planned' as const}));if(args.dryRun){await writeFile(join(outputRoot,'coverage.json'),`${JSON.stringify(coverage,null,2)}\n`,'utf8');}else{selectedProfiles=[];for(const triple of triples){try{selectedProfiles.push(await createCandidateProfile(triple,runtime));}catch(error){const status='failure' as const;scenarios.push({scenarioId:triple.scenarioId,ruleset:triple.ruleset,status,diagnostics:[{stage:'progression-seed',source:`${triple.species.sourcePath}; ${triple.class.sourcePath}; ${triple.background.sourcePath}`,message:error instanceof Error?error.message:String(error)}]});const row=coverage.find((entry)=>entry.scenarioId===triple.scenarioId);if(row)row.status='failed';}}}}}
+    for(const profile of (args.dryRun?[]:selectedProfiles)){
       const record:ManifestScenario={scenarioId:profile.scenarioId,ruleset:profile.ruleset,status:'failure',diagnostics:[]};
       try{
         await replayScenario(profile,runtime);
@@ -102,8 +103,9 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
         if(record.status==='failure')record.diagnostics.push(...levels.flatMap((entry)=>[...entry.diagnostics.map((message)=>({stage:`level-${entry.level}-projection`,source:profile.class.sourcePath,message})),...entry.readinessDiagnostics.map((message)=>({stage:`level-${entry.level}-readiness`,source:profile.class.sourcePath,message}))]));
       }catch(error){record.diagnostics.push({stage:'progression-audit',source:profile.class.sourcePath,message:error instanceof Error?error.message:String(error)});}
       scenarios.push(record);
+      if(mode==='progression-matrix'&&coverage){const row=coverage.find((entry)=>entry.scenarioId===profile.scenarioId);if(row)row.status=record.status==='success'?'generated':'failed';}
     }
-    if(args.scenario===undefined&&!hasProgressionTupleFilter&&runDiagnostics.length===0){
+    if(mode==='progression'&&args.scenario===undefined&&!hasProgressionTupleFilter&&runDiagnostics.length===0){
       const rulesets=args.ruleset?[args.ruleset as CharacterRuleset]:['2014','2024'] as CharacterRuleset[];
       for(const ruleset of rulesets){
         const classes=await runtime.reader.listClasses(ruleset);
@@ -161,6 +163,7 @@ export async function runHarness(args: { vault: string; output: string; mode?: s
     }
     scenarios.push(record);
   }
+  if(mode==='progression-matrix'&&args.dryRun!==true&&coverage!==undefined)await writeFile(join(outputRoot,'coverage.json'),`${JSON.stringify(coverage,null,2)}\n`,'utf8');
   if(mode==='exhaustive'&&args.dryRun!==true&&runtime!==undefined&&runDiagnostics.length===0){
     const selectedRulesets=(args.ruleset?[args.ruleset as CharacterRuleset]:['2014','2024'] as CharacterRuleset[]);
     const families={} as Record<CharacterRuleset,{species:CharacterSourceOption[];classes:ClassSourceOption[];backgrounds:CharacterSourceOption[]}>;

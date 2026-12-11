@@ -49,8 +49,9 @@ Recent decisions affecting current work:
 
 - Complete parent-aware Cartesian generation for dependent species/background feat choices and choices gated by class selections.
 - Replace message-text tuple classification with explicit source incompatibility / unsupported / failed outcomes; record reasons for every row.
-- Run filtered 2014 and 2024 tuple progression sets with per-level readiness diagnostics; retain failures instead of implying a successful projection.
 - Finish OUT-02 consistency across all run modes; exhaustive summaries now list every tuple and aggregate outcomes by source option.
+- Complete class-choice progression coverage for prompts revealed only after a subclass selection.
+- Keep the full 780-tuple progression run unexecuted until source coverage gaps are reviewed; full-matrix execution is not required for delivery.
 - Complete COV-04 reasoned outcome classification for unsupported, incompatible, and failed tuple cases.
 - Preserve the product boundary: harness level projections do not claim finalized guided level-up or synthesize hit-point history.
 
@@ -69,5 +70,5 @@ Recent decisions affecting current work:
 ## Session Continuity
 
 Last session: 2026-12-11
-Stopped at: 2014 and 2024 class-only progression audits passed: 12 classes × 20 levels each, with no unsupported projection levels. One 2014 Human/Fighter/Acolyte tuple emitted 20 parsed, readiness-clean projection JSON files. Partial tuple filters and cap behavior are implemented. Phase 3 parent-aware Cartesian coverage and tuple classification remain incomplete; Phase 4 full tuple coverage remains to be exercised/reported, and outputs are projections rather than finalized level-up characters.
+Stopped at: `progression-matrix --dry-run` enumerates all 780 2014/2024 tuples; bounded matrix generation verified 2014 Human/Fighter/Acolyte (20/20 ready JSON projections) and 2024 Human/Fighter/Soldier (levels 1–2 ready, levels 3–20 incomplete due six absent feats24 source records). Concurrent run IDs no longer collide. Phase 3 parent-aware Cartesian coverage and reasoned tuple classification remain incomplete; Phase 4 full tuple execution is intentionally not required, and outputs are projections rather than finalized level-up characters.
 Resume file: `.planning/phases/03-exhaustive-option-and-choice-matrix/03-01-PLAN.md`

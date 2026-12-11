@@ -105,6 +105,18 @@ npm run character-harness -- --mode progression --ruleset 2024 \
 
 The all-class command writes one report per class at `progression/<ruleset>/<class>.json`, including class spell progression, source advancement eligibility, support status, and diagnostics for each level. Each level also lists the interactive class prompt kinds, choice counts, and source-backed options currently exposed by the production class configuration. For selected seed profiles or source-backed tuples, the harness first replays and validates level-one creation, then writes `progression/<scenario>/levels.json` plus parsed character-document projections at `progression/<scenario>/levels/level-NN.json`, using that profile's ability scores. Newly available class prompts are answered with deterministic source-backed candidates where the production configuration exposes their options. Tuple filters can be partial; the harness expands omitted dimensions and supports both rulesets when `--ruleset` is omitted. `--max-scenarios` defaults to 1000 for filtered tuple runs; exceeding the cap fails before progression output is generated, while `--max-scenarios 0` removes it. The level reports and wrapper mark `characterJsonGenerated: false`: projections are not finalized level-up characters, and hit-point history is not generated. Per-level readiness diagnostics identify unsupported or missing selections; a level projection or the overall scenario can therefore be marked unsuccessful even when the document parses. Any unsupported projection or readiness gap returns nonzero while retaining reports.
 
+## Full tuple progression matrix
+
+Use `progression-matrix` to plan or generate level 1–20 projections for every source-backed species × class × background tuple within one or both rulesets. This mode replays the same level-one configuration and readiness gates for each tuple before producing any level projection. Dry-run previews the complete tuple set even when it exceeds the generation cap:
+
+```sh
+npm run character-harness -- --mode progression-matrix --dry-run
+npm run character-harness -- --mode progression-matrix --ruleset 2024 --dry-run
+npm run character-harness -- --mode progression-matrix --ruleset 2024 --class packs/_source/classes24/fighter/fighter.yml --max-scenarios 100
+```
+
+Generation is capped at 1000 tuples by default and stops before processing any tuple if the selected matrix exceeds that cap. Raise `--max-scenarios` or set it to `0` to allow a larger run. Each tuple gets a `coverage.json` outcome, a scenario report, and parsed JSON projections for levels that pass readiness. Missing or unsupported source dependencies leave that level incomplete and make the run fail; successful class-only progression projections do not override tuple-level readiness failures. A full run can write many thousands of files, so begin with dry-run and a narrow ruleset/source filter.
+
 ## Turning a finding into a regression
 
 Use `summary.md` to locate the failure stage and affected source path, then inspect `manifest.json` and the scenario's level report for the diagnostic. Re-run only that source-backed tuple with explicit ruleset/species/class/background filters so the failure is reproducible without changing seed profiles. Keep generated run files under the ignored `.planning/output/` folder.
