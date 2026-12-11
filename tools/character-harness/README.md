@@ -74,7 +74,7 @@ npm run character-harness -- --mode choice-sweep --ruleset 2014 \
   --background packs/_source/backgrounds/acolyte.yml
 ```
 
-The sweep writes one character JSON and manifest row per attempted branch. Multi-select prompts retain the other baseline selections, and background language choices are recalculated to avoid collisions when possible. Equipment OR branches are swept individually too. A failed branch is preserved as a diagnostic. This is a one-prompt-at-a-time sweep, not a Cartesian product of simultaneous choices; interactions among dependent prompts still need dedicated sweeps.
+The sweep writes one character JSON and manifest row per attempted branch. Multi-select prompts retain the other baseline selections, background language choices are recalculated to avoid collisions when possible, and dependent species spell prompts are answered after the parent feat is selected. It also sweeps spellcasting abilities, background ability score assignments, and equipment OR branches. A failed branch is preserved as a diagnostic. This is a one-prompt-at-a-time sweep, not a Cartesian product of simultaneous choices; interactions among dependent prompts still need dedicated sweeps.
 
 ## Level progression
 
