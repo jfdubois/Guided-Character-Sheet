@@ -6,7 +6,7 @@ Build a companion harness that first generates one real character document throu
 
 ## Phases
 
-- [ ] **Phase 1: End-to-end seed run** - Run without Obsidian and generate a deterministic source-backed character JSON through production logic.
+- [ ] **Phase 1: End-to-end seed run** - Replay manual selections without Obsidian, using the Test Vault's downloaded source baseline, and generate deterministic character JSON through production logic.
 - [ ] **Phase 2: Option inventory and bounded outputs** - Enumerate 2014/2024 options and produce reviewable JSON for selectable bounded scenarios.
 - [ ] **Phase 3: Exhaustive option and choice matrix** - Exercise every valid ruleset-compatible species, class, background, and source-defined creation choice combination.
 - [ ] **Phase 4: Level 1–20 progression checks** - Evaluate each generated scenario by level where supported and report source-backed eligibility gaps.
@@ -15,15 +15,16 @@ Build a companion harness that first generates one real character document throu
 ## Phase Details
 
 ### Phase 1: End-to-end seed run
-**Goal:** A developer can invoke the companion harness without Obsidian and inspect a character JSON generated through the main project's real source-to-character path.
+**Goal:** A developer can invoke the companion harness without Obsidian, replay ruleset → species → class → background → required choices through the main project's real source-to-character path, and inspect character JSON generated from the Test Vault source baseline.
 **Mode:** mvp
 **Depends on:** Nothing (first phase)
-**Requirements:** RUN-01, RUN-03, RUN-04, GEN-01, GEN-02
+**Requirements:** RUN-01, RUN-03, RUN-04, RUN-05, SIM-01, GEN-01, GEN-02
 **Success Criteria** (what must be TRUE):
 1. A documented local command runs the harness without opening the Obsidian UI.
-2. A seed scenario resolves real pinned Foundry records using existing production source and configuration modules and validates the resulting character document.
+2. A seed scenario resolves records from `TEST-Vault/.obsidian/plugins/guided-character-sheet/sources/packs/_source/`, reads snapshot provenance from the plugin manifest, and validates the resulting character document.
 3. The generated document contains the selected ruleset, Foundry provenance, and stable species/class/background references required by the main project's model.
-4. Repeating the same seed run produces the same scenario identity and equivalent ordered JSON output.
+4. The scenario explicitly replays the UI's selection sequence: ruleset, species, class, background, and required choices, invoking production configuration and validation logic at each step.
+5. Repeating the same seed run produces the same scenario identity and equivalent ordered JSON output; missing Test Vault source data produces a clear failure rather than an external-checkout fallback.
 **Plans:** TBD
 
 ### Phase 2: Option inventory and bounded outputs
@@ -32,7 +33,7 @@ Build a companion harness that first generates one real character document throu
 **Depends on:** Phase 1
 **Requirements:** RUN-02, COV-01, OUT-01
 **Success Criteria** (what must be TRUE):
-1. The harness lists each supported 2014 and 2024 species, class, and background with source path, identifier, and ruleset.
+1. The harness lists each supported 2014 and 2024 species, class, and background from the Test Vault's currently installed source with source path, identifier, and ruleset.
 2. A developer can filter by ruleset, option identity, or bounded scenario selection without changing source code.
 3. Generated scenario JSON files are organized by ruleset and selected options, with level-specific placement available for later progression outputs.
 4. Missing source records and invalid option references appear as explicit failures rather than silently disappearing from the inventory.

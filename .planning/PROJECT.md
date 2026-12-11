@@ -21,7 +21,7 @@ Expose missing, incorrect, or unsupported source-to-character transformations th
 
 ### Active
 
-- [ ] A UI independent harness drives the main project's real source-to-character generation path without manually selecting options in Obsidian.
+- [ ] A UI independent harness replays the manual creation sequence—ruleset, species, class, background, then required choices—through the main project's production source readers, configuration, validation, and JSON generation path.
 - [ ] The harness can enumerate and exercise every supported species, class, and background in both 2014 and 2024 rulesets, including exhaustive compatible combinations when requested.
 - [ ] The harness can project/check each generated character at levels 1 through 20 where source and main-project logic support it, and reports unsupported progression explicitly.
 - [ ] Generated character JSON preserves ruleset and Foundry provenance, selected source references, and the structure needed by the main project's view models.
@@ -39,7 +39,7 @@ Expose missing, incorrect, or unsupported source-to-character transformations th
 
 ## Context
 
-The repository is an existing TypeScript Obsidian plugin with Foundry YAML readers, plugin-owned character JSON validation, configuration modules, level-one projection, additional progression modules, Vitest tests, and source-backed audit helpers. The pinned Foundry dnd5e checkout is version 6.0.0 on branch 6.0.x and contains distinct 2014 and 2024 content families.
+The repository is an existing TypeScript Obsidian plugin with Foundry YAML readers, plugin-owned character JSON validation, configuration modules, level-one projection, additional progression modules, Vitest tests, and source-backed audit helpers. The harness baseline is the source currently downloaded by the plugin into `TEST-Vault/.obsidian/plugins/guided-character-sheet/sources/packs/_source/`; its `source-sync-manifest.json` supplies the exact snapshot version and commit. Do not substitute the separate `external/foundryvtt` checkout for this baseline.
 
 Existing tests demonstrate useful building blocks, including `tests/support/pinned-foundry-source.ts`, `tests/character-creation-audit.test.ts`, `tests/pinned-2024-character-creation-audit.test.ts`, `tests/pinned-2024-source-mapping-audit.test.ts`, `tests/character-model.test.ts`, and `tests/class-level-progression.test.ts`. Current audit coverage is finite/sampled; the proposed harness should make exhaustive option coverage available and clearly distinguish enumeration from successfully generated character scenarios.
 
@@ -47,7 +47,8 @@ The project owner's priority is to establish confidence in source data and trans
 
 ## Constraints
 
-- **Source authority**: Foundry source records and the pinned checkout remain authoritative. Do not edit or commit files from `external/foundryvtt/`, copied source records, or source-derived bulk indexes/caches.
+- **Source authority**: The Foundry source currently installed in the Test Vault is the harness baseline. Do not edit or commit source files from the Test Vault or `external/foundryvtt/`, copied source records, or source-derived bulk indexes/caches.
+- **Baseline location**: Read `TEST-Vault/.obsidian/plugins/guided-character-sheet/sources/packs/_source/` and snapshot metadata from `TEST-Vault/.obsidian/plugins/guided-character-sheet/source-sync-manifest.json`. Fail clearly if unavailable; never silently fall back to `external/foundryvtt`.
 - **Reuse**: Exercise the main project's production readers, adapters, configuration, and JSON model where possible; avoid a parallel implementation that could validate itself rather than the plugin.
 - **Ruleset isolation**: 2014 and 2024 records and references must remain separated and provenance must be retained in reports and generated JSON.
 - **Product boundaries**: Read `docs/character-sheet-product-boundaries.md` before changing calculations, eligibility, or progression behavior. The harness is diagnostic and does not redefine product automation.
@@ -63,6 +64,8 @@ The project owner's priority is to establish confidence in source data and trans
 | Support exhaustive combinations of all options | The harness must allow every option to be exercised even if the full matrix is not run during initial development | — Pending |
 | Emit reviewable files for generated characters and diagnostics | Findings must be inspectable and reusable by main-project work | — Pending |
 | Treat levels 1–20 as validation coverage, with unsupported behavior reported | Source levels can be inspected without claiming the guided level-up product is complete | — Pending |
+| Use the Test Vault's downloaded Foundry sources as the baseline | This is the source snapshot actually used by the plugin in its development vault | — Pending |
+| Replay creation in manual UI order through production selection logic | This validates the same state transitions while keeping execution UI independent | — Pending |
 
 ## Evolution
 

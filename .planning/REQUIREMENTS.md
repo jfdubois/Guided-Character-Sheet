@@ -11,13 +11,15 @@
 - [ ] **RUN-02**: A developer can choose bounded selection filters for quick diagnosis and an exhaustive mode for full option coverage.
 - [ ] **RUN-03**: Each run records its ruleset, pinned Foundry system version, branch, commit, selected filters, run mode, and harness version.
 - [ ] **RUN-04**: Repeating a run against the same source revision and options produces deterministically ordered scenario identities and equivalent outputs.
+- [ ] **RUN-05**: The harness reads the currently installed Foundry source from `TEST-Vault/.obsidian/plugins/guided-character-sheet/sources/packs/_source/` and snapshot metadata from the plugin's `source-sync-manifest.json`; it fails clearly when the baseline is unavailable and does not silently use `external/foundryvtt` instead.
 
 ### Option and choice coverage
 
-- [ ] **COV-01**: The harness inventories every supported 2014 and 2024 species, class, and background exposed by the main project's source catalog, with stable source references.
+- [ ] **COV-01**: The harness inventories every supported 2014 and 2024 species, class, and background exposed by the main project's source catalog over the Test Vault's currently installed source tree, with stable source references.
 - [ ] **COV-02**: Exhaustive mode generates every valid compatible species × class × background combination for each ruleset, while never mixing 2014 and 2024 options.
 - [ ] **COV-03**: Exhaustive mode can enumerate source-defined character-creation choice branches for a scenario, including choices needed to finalize the generated character JSON.
 - [ ] **COV-04**: Coverage output distinguishes discovered options, generated scenarios, rejected/incompatible combinations, unsupported choices, and failed generation; every omission has an actionable reason.
+- [ ] **SIM-01**: A scenario replays the manual creation sequence—select ruleset, species, class, background, then required choices—through the same production configuration and validation logic used by the UI, without opening Obsidian.
 
 ### Character generation and progression
 
@@ -62,11 +64,13 @@ Deferred until exhaustive v1 generation is stable.
 | RUN-02 | Phase 2 | Pending |
 | RUN-03 | Phase 1 | Pending |
 | RUN-04 | Phase 1 | Pending |
+| RUN-05 | Phase 1 | Pending |
 | COV-01 | Phase 2 | Pending |
 | COV-02 | Phase 3 | Pending |
 | COV-03 | Phase 3 | Pending |
 | COV-04 | Phase 3 | Pending |
 | GEN-01 | Phase 1 | Pending |
+| SIM-01 | Phase 1 | Pending |
 | GEN-02 | Phase 1 | Pending |
 | LVL-01 | Phase 4 | Pending |
 | LVL-02 | Phase 4 | Pending |
@@ -78,8 +82,8 @@ Deferred until exhaustive v1 generation is stable.
 | OUT-05 | Phase 3 | Pending |
 
 **Coverage:**
-- v1 requirements: 18 total
-- Mapped to phases: 18
+- v1 requirements: 20 total
+- Mapped to phases: 20
 - Unmapped: 0 ✓
 
 ---
