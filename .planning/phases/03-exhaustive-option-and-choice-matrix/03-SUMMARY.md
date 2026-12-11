@@ -25,11 +25,12 @@
 - Added capped `choice-cartesian` planning and streaming replay. Multi-select array dimensions now use the baseline selection size to count and enumerate k-of-n subsets. A Test Vault dry run of 2024 Human/Fighter/Soldier found 660,853,380,464,640 combinations; the default cap wrote the plan without generating a partial set. Full product execution remains intentionally unrun.
 - Extended `choice-sweep` to re-catalog dependent species spell prompts for each parent species choice and replay child spell and ability options under that parent. The 2024 Human/Fighter/Soldier sweep generated all 175 branches, including the Human Magic Initiate spell-list, spell, and casting-ability prompts.
 - Extended the same sweep to background granted-feat spell lists. The 2024 Human/Fighter/Sage slice generated all 289 branches, including child spells under Cleric, Druid, and Wizard lists, with zero failed rows.
+- Background ability branches now enumerate every assignment consistent with the production configuration's 3-point total and per-ability cap of 2. Branch IDs include a stable hash so long option labels cannot collide after truncation. The updated Sage slice generated 293/293 distinct scenarios, including all seven eligible distributions over its three allowed abilities.
 - Added a safe-integer guard for combination estimates and documented the generation cap, output behavior, and remaining conditional-choice limits.
 
 ## Remaining
 
-- Encode parent-child dependencies in Cartesian replay and fully enumerate parent-aware background ability-score distributions.
+- Encode parent-child dependencies in Cartesian replay.
 - Distinguish incompatible triples from other failed cases with explicit compatibility classification.
 - Generate or validate source-backed character progression at levels 2–20. Current output is level-one creation data only.
 - Produce the phase-five grouped human report and feedback workflow.

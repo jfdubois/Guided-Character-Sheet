@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openHarnessSources } from '../tools/character-harness-source';
-import { countChoiceCombinations, countChoiceSubsets, enumerateChoiceSubsets, optionMatchesIdentity, selectSeedProfiles } from '../tools/character-harness';
+import { countChoiceCombinations, countChoiceSubsets, enumerateBackgroundAbilityAssignments, enumerateChoiceSubsets, optionMatchesIdentity, selectSeedProfiles } from '../tools/character-harness';
 import { enumerateExhaustiveTriples } from '../tools/character-harness-exhaustive';
 
 const temporaryRoots: string[] = [];
@@ -17,6 +17,9 @@ describe('bounded harness filters', () => {
     expect(countChoiceSubsets(4,4)).toBe(1);
     expect(() => countChoiceSubsets(2,3)).toThrow(/Invalid choice subset/);
     expect([...enumerateChoiceSubsets(['a','b','c'],2)]).toEqual([['a','b'],['a','c'],['b','c']]);
+    const assignments=[...enumerateBackgroundAbilityAssignments(['str','dex','con','int','wis','cha'])];
+    expect(assignments).toHaveLength(50);
+    expect(assignments.every((assignment)=>Object.values(assignment).reduce((sum,value)=>sum+value,0)===3&&Object.values(assignment).every((value)=>value<=2))).toBe(true);
     expect(countChoiceCombinations([])).toBe(1);
     expect(() => countChoiceCombinations([{options:Number.MAX_SAFE_INTEGER},{options:2}])).toThrow(/safe integer/);
   });
