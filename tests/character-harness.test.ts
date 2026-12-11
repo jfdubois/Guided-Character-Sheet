@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openHarnessSources } from '../tools/character-harness-source';
-import { countChoiceCombinations, optionMatchesIdentity, selectSeedProfiles } from '../tools/character-harness';
+import { countChoiceCombinations, countChoiceSubsets, enumerateChoiceSubsets, optionMatchesIdentity, selectSeedProfiles } from '../tools/character-harness';
 import { enumerateExhaustiveTriples } from '../tools/character-harness-exhaustive';
 
 const temporaryRoots: string[] = [];
@@ -13,6 +13,10 @@ async function temporaryVault(): Promise<string> { const root = await mkdtemp(jo
 describe('bounded harness filters', () => {
   it('counts Cartesian prompt choices and rejects unsafe estimates', () => {
     expect(countChoiceCombinations([{options:2},{options:3},{options:1}])).toBe(6);
+    expect(countChoiceSubsets(18,2)).toBe(153);
+    expect(countChoiceSubsets(4,4)).toBe(1);
+    expect(() => countChoiceSubsets(2,3)).toThrow(/Invalid choice subset/);
+    expect([...enumerateChoiceSubsets(['a','b','c'],2)]).toEqual([['a','b'],['a','c'],['b','c']]);
     expect(countChoiceCombinations([])).toBe(1);
     expect(() => countChoiceCombinations([{options:Number.MAX_SAFE_INTEGER},{options:2}])).toThrow(/safe integer/);
   });

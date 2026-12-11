@@ -11,8 +11,8 @@ See: .planning/PROJECT.md (updated 2026-12-11)
 
 Phase: 3 of 5 (Exhaustive option and choice matrix)
 Plan: 1 in progress
-Status: Partial implementation; choice-branch enumeration remains
-Last activity: 2026-12-11 — Ruleset-safe exhaustive tuple runner and candidate outcomes added
+Status: Partial implementation; parent-dependent branch discovery and incompatibility classification remain
+Last activity: 2026-12-11 — Capped Cartesian prompt replay added with k-of-n multi-select enumeration
 
 Progress: █████░░░░░ 50%
 
@@ -63,5 +63,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-12-11
-Stopped at: Phase 3 tuple generator is implemented and documented; complete choice-branch enumeration and level 1–20 generation are still outstanding.
+Stopped at: Phase 3 has tuple, choice-sweep, and capped Cartesian modes; conditional choice enumeration remains outstanding. Phase 4 has class progression and selected-seed document projections, not finalized level-up character sheets.
 Resume file: `.planning/phases/03-exhaustive-option-and-choice-matrix/03-01-PLAN.md`
