@@ -58,29 +58,29 @@ Deferred until exhaustive v1 generation is stable.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| RUN-01 | Pending | Pending |
-| RUN-02 | Pending | Pending |
-| RUN-03 | Pending | Pending |
-| RUN-04 | Pending | Pending |
-| COV-01 | Pending | Pending |
-| COV-02 | Pending | Pending |
-| COV-03 | Pending | Pending |
-| COV-04 | Pending | Pending |
-| GEN-01 | Pending | Pending |
-| GEN-02 | Pending | Pending |
-| LVL-01 | Pending | Pending |
-| LVL-02 | Pending | Pending |
-| LVL-03 | Pending | Pending |
-| OUT-01 | Pending | Pending |
-| OUT-02 | Pending | Pending |
-| OUT-03 | Pending | Pending |
-| OUT-04 | Pending | Pending |
-| OUT-05 | Pending | Pending |
+| RUN-01 | Phase 1 | Pending |
+| RUN-02 | Phase 2 | Pending |
+| RUN-03 | Phase 1 | Pending |
+| RUN-04 | Phase 1 | Pending |
+| COV-01 | Phase 2 | Pending |
+| COV-02 | Phase 3 | Pending |
+| COV-03 | Phase 3 | Pending |
+| COV-04 | Phase 3 | Pending |
+| GEN-01 | Phase 1 | Pending |
+| GEN-02 | Phase 1 | Pending |
+| LVL-01 | Phase 4 | Pending |
+| LVL-02 | Phase 4 | Pending |
+| LVL-03 | Phase 4 | Pending |
+| OUT-01 | Phase 2 | Pending |
+| OUT-02 | Phase 5 | Pending |
+| OUT-03 | Phase 5 | Pending |
+| OUT-04 | Phase 5 | Pending |
+| OUT-05 | Phase 3 | Pending |
 
 **Coverage:**
 - v1 requirements: 18 total
-- Mapped to phases: 0
-- Unmapped: 18 (roadmap pending)
+- Mapped to phases: 18
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-12-11*

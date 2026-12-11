@@ -1,0 +1,88 @@
+# Roadmap: Foundry Character Creation Validation Harness
+
+## Overview
+
+Build a companion harness that first generates one real character document through the main plugin's source-backed pipeline, then expands to all supported options and valid combinations, checks levels 1–20, and writes reviewable JSON and diagnostics. Exhaustive coverage is a supported mode; it is not required to run the entire matrix during initial implementation.
+
+## Phases
+
+- [ ] **Phase 1: End-to-end seed run** - Run without Obsidian and generate a deterministic source-backed character JSON through production logic.
+- [ ] **Phase 2: Option inventory and bounded outputs** - Enumerate 2014/2024 options and produce reviewable JSON for selectable bounded scenarios.
+- [ ] **Phase 3: Exhaustive option and choice matrix** - Exercise every valid ruleset-compatible species, class, background, and source-defined creation choice combination.
+- [ ] **Phase 4: Level 1–20 progression checks** - Evaluate each generated scenario by level where supported and report source-backed eligibility gaps.
+- [ ] **Phase 5: Analysis and feedback outputs** - Deliver deterministic machine-readable and human-readable reports that feed findings into main-project fixes and regression tests.
+
+## Phase Details
+
+### Phase 1: End-to-end seed run
+**Goal:** A developer can invoke the companion harness without Obsidian and inspect a character JSON generated through the main project's real source-to-character path.
+**Mode:** mvp
+**Depends on:** Nothing (first phase)
+**Requirements:** RUN-01, RUN-03, RUN-04, GEN-01, GEN-02
+**Success Criteria** (what must be TRUE):
+1. A documented local command runs the harness without opening the Obsidian UI.
+2. A seed scenario resolves real pinned Foundry records using existing production source and configuration modules and validates the resulting character document.
+3. The generated document contains the selected ruleset, Foundry provenance, and stable species/class/background references required by the main project's model.
+4. Repeating the same seed run produces the same scenario identity and equivalent ordered JSON output.
+**Plans:** TBD
+
+### Phase 2: Option inventory and bounded outputs
+**Goal:** A developer can inspect source-backed option coverage and generate a manageable output set while iterating on individual adapters.
+**Mode:** mvp
+**Depends on:** Phase 1
+**Requirements:** RUN-02, COV-01, OUT-01
+**Success Criteria** (what must be TRUE):
+1. The harness lists each supported 2014 and 2024 species, class, and background with source path, identifier, and ruleset.
+2. A developer can filter by ruleset, option identity, or bounded scenario selection without changing source code.
+3. Generated scenario JSON files are organized by ruleset and selected options, with level-specific placement available for later progression outputs.
+4. Missing source records and invalid option references appear as explicit failures rather than silently disappearing from the inventory.
+**Plans:** TBD
+
+### Phase 3: Exhaustive option and choice matrix
+**Goal:** Exhaustive mode can drive all valid compatible option combinations and source-defined creation choice branches through character JSON generation.
+**Mode:** mvp
+**Depends on:** Phase 2
+**Requirements:** COV-02, COV-03, COV-04, OUT-05
+**Success Criteria** (what must be TRUE):
+1. Exhaustive mode creates scenarios for every valid species × class × background combination within each ruleset without mixing ruleset families.
+2. Source-defined creation choices needed to finalize each scenario are enumerated, and scenario IDs make each combination reproducible.
+3. Coverage accounting distinguishes discovered, generated, incompatible, unsupported, and failed cases and gives a reason for every non-generated case.
+4. Documentation explains exhaustive mode and its output volume; implementation does not require the full matrix to be run during delivery.
+**Plans:** TBD
+
+### Phase 4: Level 1–20 progression checks
+**Goal:** The harness evaluates each generated character across levels 1 through 20 where supported and clearly diagnoses unsupported progression or eligibility behavior.
+**Mode:** mvp
+**Depends on:** Phase 3
+**Requirements:** LVL-01, LVL-02, LVL-03
+**Success Criteria** (what must be TRUE):
+1. For each generated scenario, the harness attempts every target level from 1 through 20 using main-project progression logic where available.
+2. Each supported level produces a validated character projection or JSON artifact with level-specific source provenance and selections.
+3. Unsupported or invalid level results include scenario identity, target level, source references, and the failed stage.
+4. Regression checks prove source grants remain hidden below their source eligibility level and become eligible at the correct level.
+**Plans:** TBD
+
+### Phase 5: Analysis and feedback outputs
+**Goal:** A developer can analyze a run's outputs and carry concrete failures back into main-project implementation and regression tests.
+**Mode:** mvp
+**Depends on:** Phase 4
+**Requirements:** OUT-02, OUT-03, OUT-04
+**Success Criteria** (what must be TRUE):
+1. A run writes machine-readable coverage and diagnostic files plus a human-readable summary grouped by ruleset, scenario, option, level, and failure category.
+2. Diagnostics identify the transformation stage and link to the authoritative source paths and identifiers without embedding bulk upstream records.
+3. Output artifacts can be reviewed to create synthetic reduced regression cases or tests against main-project adapters and JSON generation.
+4. The documented workflow distinguishes harness findings, upstream source incompatibilities, and main-project defects.
+**Plans:** TBD
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. End-to-end seed run | 0/TBD | Not started | - |
+| 2. Option inventory and bounded outputs | 0/TBD | Not started | - |
+| 3. Exhaustive option and choice matrix | 0/TBD | Not started | - |
+| 4. Level 1–20 progression checks | 0/TBD | Not started | - |
+| 5. Analysis and feedback outputs | 0/TBD | Not started | - |
