@@ -48,18 +48,17 @@ Recent decisions affecting current work:
 ### Pending Todos
 
 - Complete parent-aware Cartesian generation for dependent species/background feat choices and choices gated by class selections.
-- Replace message-text tuple classification with explicit source incompatibility / unsupported / failed outcomes; record reasons for every row.
+- Extend typed outcome classification to every harness run mode and identify source-defined incompatibilities where the baseline contains explicit compatibility rules. Exhaustive and progression-matrix tuple rows now retain reason text.
 - Finish OUT-02 consistency across all run modes; exhaustive summaries now list every tuple and aggregate outcomes by source option.
-- Complete class-choice progression coverage for prompts revealed only after a subclass selection.
+- Extend class-choice progression coverage beyond the verified 2024 Druid Primal Order → Magician cantrip dependency to other gated subclass/item choices.
 - Keep the full 780-tuple progression run unexecuted until source coverage gaps are reviewed; full-matrix execution is not required for delivery.
-- Complete COV-04 reasoned outcome classification for unsupported, incompatible, and failed tuple cases.
 - Preserve the product boundary: harness level projections do not claim finalized guided level-up or synthesize hit-point history.
 
 ### Blockers/Concerns
 
 - GSD project research and roadmap agents are unavailable in this runtime; research and roadmap were prepared inline from the repository review.
 - Root `AGENTS.md` is the owner's engineering contract and must not be overwritten by generated GSD guidance.
-- The 2024 Human/Fighter/Soldier level run reaches the existing readiness gate at level 3, then correctly fails levels 3–20 because six Fighter Advancement feat UUID dependencies have no matching source records in the installed `feats24/fighting-style-feats` source set (Blind Fighting, Dueling, Interception, Protection, Thrown Weapon Fighting, Unarmed Fighting). Do not synthesize these records; resolve whether the Test Vault baseline is incomplete or the source adapter's UUID lookup is missing supported source data.
+- The 2024 Human/Fighter/Soldier level run reaches the existing readiness gate at level 3, then correctly fails levels 3–20 because six Fighter Advancement feat UUID dependencies have no matching source records in the installed `feats24/fighting-style-feats` source set (Blind Fighting, Dueling, Interception, Protection, Thrown Weapon Fighting, Unarmed Fighting). Exact UUID search confirms those source records are absent from the Test Vault pack tree; do not synthesize them. Determine whether the installed source baseline is intentionally incomplete or needs a refreshed source download.
 
 ## Deferred Items
 
@@ -69,6 +68,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-12-11
-Stopped at: `progression-matrix --dry-run` enumerates all 780 2014/2024 tuples; bounded matrix generation verified 2014 Human/Fighter/Acolyte (20/20 ready JSON projections) and 2024 Human/Fighter/Soldier (levels 1–2 ready, levels 3–20 incomplete due six absent feats24 source records). Concurrent run IDs no longer collide. Phase 3 parent-aware Cartesian coverage and reasoned tuple classification remain incomplete; Phase 4 full tuple execution is intentionally not required, and outputs are projections rather than finalized level-up characters.
+Last session: 2026-12-12
+Stopped at: `progression-matrix --dry-run` enumerates all 780 2014/2024 tuples; current bounded run verifies 2014 Human/Fighter/Acolyte generates a ready 1–20 projection and 2024 Human/Fighter/Soldier is classified unsupported at levels 3–20 with the six missing feat UUIDs recorded in its tuple reason. Progression sweep discovers prompts gated by a selected class item choice or subclass, including level-1 advancement records. Verified with 2024 Human/Druid/Sage: 715/715 projections succeed and include both Primal Order: Magician and its selected cantrip. Exhaustive and progression-matrix tuple failures now use typed unsupported/incompatible/failed outcomes rather than message-text classification, and coverage output includes reasons and outcome counts. Build and the 9 focused harness tests pass. Parent-aware Cartesian choice coverage and consistent outcome reporting in other run modes remain incomplete; full tuple execution is intentionally not required, and level projections are not finalized guided level-up characters.
 Resume file: `.planning/phases/03-exhaustive-option-and-choice-matrix/03-01-PLAN.md`
