@@ -15,7 +15,7 @@ function summary(): ClassSourceSummary {
     features: [feature('f1', 1, 'First feature'), feature('f3', 3, 'Subclass feature', { key: 'class:subclass', value: 'Compendium.dnd5e.subclasses.Item.subclass1' })],
     advancements: [
       { id: 'f1', type: 'ItemGrant', level: 1, title: 'First feature', hint: '', dependencies: [], raw: {} },
-      { id: 'choice1', type: 'ItemChoice', level: 1, title: 'Feature choice', hint: '', dependencies: [], requiresChoice: { key: 'class:f1', value: 'feature' }, raw: { configuration: { choices: 1, pool: ['feature'] } } },
+      { id: 'choice1', type: 'ItemChoice', level: 1, title: 'First feature', hint: '', dependencies: [], raw: { configuration: { choices: 1, pool: ['feature'] } } },
       { id: 'unlinked', type: 'ItemChoice', level: 2, title: 'Unlinked choice', hint: '', dependencies: [], raw: { configuration: { choices: 1, pool: ['option'] } } },
       { id: 'subclass', type: 'Subclass', level: 3, title: 'Subclass', hint: '', dependencies: [{ uuid: 'Compendium.dnd5e.subclasses.Item.subclass1', source: { sourcePath: 'subclasses/subclass1.yml', pack: 'dnd5e.subclasses', type: 'subclass', id: 'subclass1', name: 'Path' } }], raw: {} },
       { id: 'subchoice', type: 'ItemChoice', level: 3, title: 'Subclass choice', hint: '', dependencies: [], requiresChoice: { key: 'class:subclass', value: 'Compendium.dnd5e.subclasses.Item.subclass1' }, raw: { configuration: { choices: 1, pool: ['option'] } } },
