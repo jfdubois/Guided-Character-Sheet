@@ -1632,6 +1632,7 @@ export class CharacterView extends ItemView {
       choice.createEl('option', { value: 'roll', text: 'Enter rolled gain' });
       choice.value = existing === undefined ? '' : typeof existing.value === 'number' ? 'roll' : 'avg';
       const roll = field.createEl('input', { type: 'number', value: typeof existing?.value === 'number' ? String(existing.value) : '', attr: { min: '1', max: String(dieMaximum), step: '1', 'aria-label': `Level ${level} rolled hit-point gain` } });
+      roll.hidden = choice.value !== 'roll';
       roll.disabled = choice.value !== 'roll';
       const save = (): void => {
         const value = choice.value === 'avg' ? 'avg' : choice.value === 'roll' && Number.isInteger(Number(roll.value)) && Number(roll.value) >= 1 && Number(roll.value) <= dieMaximum ? Number(roll.value) : undefined;
@@ -1645,7 +1646,7 @@ export class CharacterView extends ItemView {
         });
         refresh();
       };
-      choice.addEventListener('change', () => { roll.disabled = choice.value !== 'roll'; save(); });
+      choice.addEventListener('change', () => { roll.hidden = choice.value !== 'roll'; roll.disabled = choice.value !== 'roll'; save(); });
       roll.addEventListener('change', save);
     }
     refresh();

@@ -50,7 +50,7 @@ export function applyCharacterLevelDraft(saved: CharacterDocument, draft: Charac
   const configuration = restoreClassConfiguration(progression, { class: configurationBase.class, summary: classSummary, configuration: configurationBase, snapshot });
   const classErrors = validateClassConfiguration(configuration, { class: configuration.class, summary: classSummary, configuration: configurationBase, snapshot });
   if (classErrors.length > 0) throw new Error(classErrors[0]);
-  const incompleteClassChoice = requiredClassChoiceError(configuration.selections, classSummary, targetLevel);
+  const incompleteClassChoice = requiredClassChoiceError(configuration.choices, classSummary, targetLevel);
   if (incompleteClassChoice !== undefined) throw new Error(incompleteClassChoice);
   if (next.origin === undefined) throw new Error('Species selection is missing for level reconciliation.');
   const speciesSummary = { ...species, source: { ...species.source, identifier: species.source.identifier ?? next.origin.identifier } };
