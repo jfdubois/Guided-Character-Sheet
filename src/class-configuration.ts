@@ -90,7 +90,8 @@ export function validateClassConfiguration(configuration: ClassConfiguration, so
   if (configuration.class.id !== source.class.id || configuration.class.sourcePath !== source.class.sourcePath) warnings.push('Class does not match source summary');
   if (!Number.isInteger(configuration.targetLevel) || configuration.targetLevel < 1) warnings.push('Invalid class target level');
   if (configuration.targetLevel !== source.configuration.targetLevel) warnings.push('Class target level differs from source configuration');
-  for (const selection of configuration.selections) { try { validateSelection(selection, source.configuration); } catch (error) { warnings.push(error instanceof Error ? error.message : 'Invalid class selection'); } }
+  const current = { ...source.configuration, selections: configuration.selections };
+  for (const selection of configuration.selections) { try { validateSelection(selection, current); } catch (error) { warnings.push(error instanceof Error ? error.message : 'Invalid class selection'); } }
   return warnings;
 }
 export function restoreClassConfiguration(selection: ClassProgressionSelection, source: ClassConfigurationSource): ClassConfiguration {
@@ -116,7 +117,15 @@ export function restoreClassConfiguration(selection: ClassProgressionSelection, 
       ...(persisted.selectedAbility === undefined ? {} : { selectedAbility: persisted.selectedAbility }),
     };
   });
-  for (const persisted of selection.selections) if (!generated.has(persisted.advancementId)) selections.push(clone(persisted));
+  const futureAdvancementIds = new Set(source.summary.advancements
+    .filter((advancement) => advancement.level > selection.targetLevel)
+    .map((advancement) => advancement.id));
+  for (const persisted of selection.selections) {
+    if (generated.has(persisted.advancementId)) continue;
+    // Older drafts stored empty selections for choices scheduled at later levels.
+    if (futureAdvancementIds.has(persisted.advancementId) && !hasClassSelectionValue(persisted)) continue;
+    selections.push(clone(persisted));
+  }
   const restored = { ...source.configuration, class: { ...selection.class }, targetLevel: selection.targetLevel, selections, choices: selections.filter(isInteractive) };
   const activeAdvancementIds = new Set(source.configuration.selections.map((entry) => entry.advancementId));
   return { ...restored, choices: selections.filter((entry) => isInteractive(entry) && activeAdvancementIds.has(entry.advancementId) && isClassSelectionAvailable(entry, selections)), diagnostics: validateClassConfiguration(restored, source) };
@@ -127,7 +136,49 @@ export function toClassProgressionSelection(configuration: ClassConfiguration): 
 }
 
 function projectSelection(a: ClassAdvancementSummary, targetLevel: number): ClassAdvancementSelection[] { const c = record(a.raw.configuration); const deps = a.dependencies.flatMap((d) => d.source ? [d.source] : []); const pool = configuredPool(c); if (a.type === 'AbilityScoreImprovement') return [{ advancementId: a.id, kind: 'ability-score', assignments: {}, points: number(c.points) ?? 2, cap: number(c.cap), locked: strings(c.locked), fixed: recordNumbers(c.fixed), recommendation: recordNumbers(c.recommendation), featOptions: deps.filter((d) => d.type.includes('feat')) }]; if (a.type === 'Subclass') return [{ advancementId: a.id, kind: 'subclass', options: deps }]; if (a.type === 'ItemChoice' && c.type === 'spell') { const count = choiceCount(c, targetLevel) ?? 1; const options = deps.filter((source) => source.type === 'spell').map((source): SpellChoiceOption => ({ value: `${source.pack}:${source.type}:${source.id}`, source, label: source.name })); return [{ advancementId: a.id, kind: 'spell', selectionRole: a.spellLevel === 0 ? 'cantrips-known' : 'known-spells', selected: [], count, ...(a.spellLevel === undefined ? {} : { level: a.spellLevel }), spellLists: [...(a.spellLists ?? [])], abilityOptions: [...(a.abilityOptions ?? [])], options, raw: a.raw, configuredPool: pool, ...(a.requiresChoice === undefined ? {} : { requiresChoice: a.requiresChoice }), ...(typeof c.ability === 'string' ? { ability: c.ability } : {}) }]; } if (a.type === 'ItemChoice') return [{ advancementId: a.id, kind: 'item', selected: [], configuredPool: pool }]; if (a.type === 'Trait' && pool.length > 0) return [c.mode === 'expertise' ? { advancementId: a.id, kind: 'expertise', mode: 'expertise', selected: [], configuredPool: pool } : { advancementId: a.id, kind: 'trait', selected: [], configuredPool: pool }]; return []; }
-function validateSelection(s: ClassAdvancementSelection, config: ClassConfiguration): void { const a = config.advancements.find((e) => e.id === s.advancementId); if (!a) { if (s.kind === 'spell') { const derived = getLevelOneDerivedSpellChoices(config.summary, config.targetLevel).find((choice) => choice.advancementId === s.advancementId); if (derived?.kind === 'spell') { validateDerivedSpellSelection(s, derived, config.summary); return; } } throw new Error(`Unknown class advancement: ${s.advancementId}`); } if (s.kind === 'spell') { validateSpellSelection(s, a, config.targetLevel); return; } const c = record(a.raw.configuration); const groups = choiceGroups(c); const count = groups.length === 0 ? choiceCount(c) : undefined; const configured = configuredPool(c); const values = s.kind === 'trait' || s.kind === 'expertise' ? s.selected : s.kind === 'item' ? s.selected.map((v) => v.id) : []; if ((c.mode === 'expertise') !== (s.kind === 'expertise')) throw new Error(`Invalid expertise configuration: ${s.advancementId}`); if (new Set(values).size !== values.length) throw new Error(`Duplicate class selection: ${s.advancementId}`); if (count !== undefined && values.length > count) throw new Error(`Invalid class selection cardinality: ${s.advancementId}`); if (groups.length > 0 && groups.some((group) => values.filter((value) => group.pool.some((candidate) => samePoolValue(candidate, value))).length > group.count)) throw new Error(`Invalid class selection cardinality: ${s.advancementId}`); if ((s.kind === 'trait' || s.kind === 'expertise' || s.kind === 'item') && values.some((v) => !configured.some((candidate) => samePoolValue(candidate, v)))) throw new Error(`Invalid class selection value: ${s.advancementId}`); if (s.kind === 'item' && values.some((v) => !a.dependencies.some((d) => d.source?.id === v))) throw new Error(`Unresolved class selection value: ${s.advancementId}`); if (s.kind === 'subclass' && s.selected && !s.options.some((o) => o.id === s.selected!.id)) throw new Error(`Invalid subclass selection: ${s.advancementId}`); if (s.kind === 'ability-score') validateAsi(s); }
+function validateSelection(selection: ClassAdvancementSelection, configuration: ClassConfiguration): void {
+  const { advancementId } = selection;
+  const advancement = configuration.advancements.find((entry) => entry.id === advancementId);
+  if (advancement === undefined) {
+    if (selection.kind === 'spell') {
+      const derived = getLevelOneDerivedSpellChoices(configuration.summary, configuration.targetLevel).find((choice) => choice.advancementId === advancementId);
+      if (derived?.kind === 'spell') {
+        validateDerivedSpellSelection(selection, derived, configuration.summary);
+        return;
+      }
+    }
+    throw new Error(`Unknown class advancement: ${advancementId}`);
+  }
+  if (selection.kind === 'spell') {
+    if (advancement.requiresChoice !== undefined && !isClassSelectionAvailable({ ...selection, requiresChoice: advancement.requiresChoice }, configuration.selections)) {
+      if (hasClassSelectionValue(selection)) throw new Error(`Class choice is not available until its required parent selection is active: ${advancementId}`);
+      return;
+    }
+    validateSpellSelection(selection, advancement, configuration.targetLevel);
+    return;
+  }
+  const sourceConfiguration = record(advancement.raw.configuration);
+  const groups = choiceGroups(sourceConfiguration);
+  const count = groups.length === 0 ? choiceCount(sourceConfiguration) : undefined;
+  const configured = configuredPool(sourceConfiguration);
+  const values = selection.kind === 'trait' || selection.kind === 'expertise' ? selection.selected : selection.kind === 'item' ? selection.selected.map((value) => value.id) : [];
+  if ((sourceConfiguration.mode === 'expertise') !== (selection.kind === 'expertise')) throw new Error(`Invalid expertise configuration: ${advancementId}`);
+  if (new Set(values).size !== values.length) throw new Error(`Duplicate class selection: ${advancementId}`);
+  if (count !== undefined && values.length > count) throw new Error(`Invalid class selection cardinality: ${advancementId}`);
+  if (groups.length > 0 && groups.some((group) => values.filter((value) => group.pool.some((candidate) => samePoolValue(candidate, value))).length > group.count)) throw new Error(`Invalid class selection cardinality: ${advancementId}`);
+  if ((selection.kind === 'trait' || selection.kind === 'expertise' || selection.kind === 'item') && values.some((value) => !configured.some((candidate) => samePoolValue(candidate, value)))) throw new Error(`Invalid class selection value: ${advancementId}`);
+  if (selection.kind === 'item' && values.some((value) => !advancement.dependencies.some((dependency) => dependency.source?.id === value))) throw new Error(`Unresolved class selection value: ${advancementId}`);
+  if (selection.kind === 'subclass' && selection.selected && !selection.options.some((option) => option.id === selection.selected!.id)) throw new Error(`Invalid subclass selection: ${advancementId}`);
+  if (selection.kind === 'ability-score') validateAsi(selection);
+}
+
+function hasClassSelectionValue(selection: ClassAdvancementSelection): boolean {
+  if (selection.kind === 'spell') return selection.selected.length > 0 || selection.selectedAbility !== undefined;
+  if (selection.kind === 'trait' || selection.kind === 'expertise' || selection.kind === 'item') return selection.selected.length > 0;
+  if (selection.kind === 'subclass') return selection.selected !== undefined;
+  return Object.keys(selection.assignments).length > 0 || selection.feat !== undefined;
+}
+
 function validateDerivedSpellSelection(selection: Extract<ClassAdvancementSelection, { kind: 'spell' }>, generated: Extract<ClassAdvancementSelection, { kind: 'spell' }>, summary: ClassSourceSummary): void {
   if (selection.selectionRole !== generated.selectionRole || selection.count !== generated.count || selection.level !== generated.level || selection.maxLevel !== generated.maxLevel || !sameStrings(selection.spellLists, generated.spellLists)) throw new Error(`Invalid class advancement metadata: ${selection.advancementId}`);
   const options = summary.spellOptions ?? [];

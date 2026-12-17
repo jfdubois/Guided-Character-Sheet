@@ -575,7 +575,8 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
           dependencies = [...dependencies, { uuid: 'spell:*', source: null, reason: 'unsupported spell restriction' }];
         }
         rememberDependencySources(dependencies);
-        advancements.push({ id: entry._id, type: entry.type, level: typeof entry.level === 'number' ? entry.level : 0, title: typeof entry.title === 'string' ? entry.title : entry.type, hint: typeof entry.hint === 'string' ? entry.hint : '', ...(entry.classRestriction === undefined ? {} : { classRestriction: entry.classRestriction }), dependencies, ...(spellMetadata?.valid === true ? { spellLevel: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists, abilityOptions: spellMetadata.abilityOptions } : {}), raw: entry });
+        const advancementLevel = classAdvancementLevel(entry, configuration);
+        advancements.push({ id: entry._id, type: entry.type, level: advancementLevel, title: typeof entry.title === 'string' ? entry.title : entry.type, hint: typeof entry.hint === 'string' ? entry.hint : '', ...(entry.classRestriction === undefined ? {} : { classRestriction: entry.classRestriction }), dependencies, ...(spellMetadata?.valid === true ? { spellLevel: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists, abilityOptions: spellMetadata.abilityOptions } : {}), raw: entry });
         for (const dependency of dependencies) {
           const feature = dependency.source === null ? undefined : catalog.getRaw(dependency.source.sourcePath);
           const cantrip = feature === undefined ? undefined : grantedCantripMetadata(feature);
@@ -583,7 +584,7 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
           if (cantrip !== undefined && featureSource !== null) {
             const cantripDependencies = (await catalog.searchSpells({ ruleset, level: 0, spellLists: [cantrip.spellList] })).map((spell) => ({ uuid: `Compendium.${spell.pack}.Item.${spell.id}`, source: spell, ...(spell.description === undefined ? {} : { description: spell.description }) }));
             const cantripId = `${entry._id}:${featureSource.id}:cantrip`;
-            advancements.push({ id: cantripId, type: 'ItemChoice', level: typeof entry.level === 'number' ? entry.level : 0, title: featureSource.name, hint: cantrip.hint, dependencies: cantripDependencies, spellLevel: 0, spellLists: [cantrip.spellList], abilityOptions: [], requiresChoice: { key: `class:${entry._id}`, value: dependency.uuid }, raw: { _id: cantripId, type: 'ItemChoice', title: featureSource.name, hint: cantrip.hint, configuration: { type: 'spell', choices: 1, pool: [], restriction: { type: 'class', list: [`class:${cantrip.spellList}`] } } } });
+            advancements.push({ id: cantripId, type: 'ItemChoice', level: advancementLevel, title: featureSource.name, hint: cantrip.hint, dependencies: cantripDependencies, spellLevel: 0, spellLists: [cantrip.spellList], abilityOptions: [], requiresChoice: { key: `class:${entry._id}`, value: dependency.uuid }, raw: { _id: cantripId, type: 'ItemChoice', title: featureSource.name, hint: cantrip.hint, configuration: { type: 'spell', choices: 1, pool: [], restriction: { type: 'class', list: [`class:${cantrip.spellList}`] } } } });
           }
           const nested = dependency.source === null ? undefined : sourceRecords.get(dependency.source.sourcePath) ?? catalog.getRaw(dependency.source.sourcePath);
           const nestedSystem = nested && isRecord(nested.system) ? nested.system : undefined;
@@ -592,7 +593,7 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
           const nestedRequirement = classAdvancementRequiresSelection(entry.type, configuration)
             ? { key: `class:${entry._id}`, value: dependency.uuid }
             : undefined;
-          if (dependency.source && nestedEntries.length > 0) await appendFeatureAdvancements(nestedEntries, dependency.source.sourcePath, typeof entry.level === 'number' ? entry.level : 0, nestedRequirement, 0);
+          if (dependency.source && nestedEntries.length > 0) await appendFeatureAdvancements(nestedEntries, dependency.source.sourcePath, advancementLevel, nestedRequirement, 0);
         }
       }
       const hitDie = ruleset === '2014'
@@ -951,6 +952,15 @@ function hasConfiguredChoice(configuration: Record<string, unknown>): boolean {
   if (Array.isArray(choice)) return choice.length > 0;
   if (isRecord(choice)) return Object.keys(choice).length > 0;
   return choice !== undefined && choice !== null;
+}
+
+function classAdvancementLevel(entry: Record<string, unknown>, configuration: Record<string, unknown>): number {
+  if (typeof entry.level === 'number' && entry.level > 0) return entry.level;
+  if (entry.type !== 'ItemChoice' || configuration.type === 'spell' || !isRecord(configuration.choices)) return 0;
+  const scheduledLevels = Object.entries(configuration.choices)
+    .filter(([level, choice]) => /^\d+$/.test(level) && isRecord(choice) && typeof choice.count === 'number' && choice.count > 0)
+    .map(([level]) => Number(level));
+  return scheduledLevels.length > 0 ? Math.min(...scheduledLevels) : 0;
 }
 
 function classAdvancementRequiresSelection(type: string, configuration: Record<string, unknown>): boolean {
