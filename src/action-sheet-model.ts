@@ -1,6 +1,6 @@
 import type { Ability, AbilityScoreResults } from './ability-scores';
 import type { CharacterDocument } from './character-model';
-import type { FoundryActivitySummary, FoundryUsesSummary } from './foundry-activity-summary';
+import type { FoundryActivitySummary, FoundryDamagePartSummary, FoundryUsesSummary } from './foundry-activity-summary';
 import type { FeatureSheetActivity } from './feature-sheet-model';
 import type { FoundryItemSummary, FoundrySpellSummary } from './foundry-source-catalog';
 import type { ResolvedInventoryItems } from './inventory-sheet-model';
@@ -24,6 +24,7 @@ export interface ActionSheetEntry {
   target?: FoundryActivitySummary['target'];
   save?: FoundryActivitySummary['save'];
   description?: string;
+  weaponMode?: 'one-handed' | 'two-handed' | 'thrown';
   weaponProperties?: string[];
   weaponMastery?: string;
   resource?: { current: SheetValue<number>; maximum: SheetValue<number | string>; reset: SheetValue<string> };
@@ -74,7 +75,9 @@ export function projectActionSheet(document: CharacterDocument, input: ActionShe
     if (item.attunement === 'required' && !status.attuned) { warnings.push(`${item.name}: required attunement is not satisfied.`); continue; }
     for (const activity of item.activities) {
       const group = activityGroup(activity);
-      add(group, activity.type.toLowerCase() === 'attack' ? weaponEntry(item, activity, input, warnings) : activityEntry(item.name, item.name, activity, false, input));
+      if (activity.type.toLowerCase() === 'attack') {
+        for (const attack of weaponEntries(item, activity, input, warnings)) add(group, attack);
+      } else add(group, activityEntry(item.name, item.name, activity, false, input));
     }
   }
   for (const row of input.spellRows ?? []) {
@@ -106,7 +109,7 @@ function spellActionApplies(row: ActionSheetSpellRow): boolean {
   return level === 0 || (row.prepared?.kind === 'available' && row.prepared.value === true);
 }
 
-function weaponEntry(item: FoundryItemSummary, activity: FoundryActivitySummary, input: ActionSheetProjectionInput, warnings: string[]): ActionSheetEntry {
+function weaponEntries(item: FoundryItemSummary, activity: FoundryActivitySummary, input: ActionSheetProjectionInput, warnings: string[]): ActionSheetEntry[] {
   const diagnostics: string[] = [];
   const attack = activity.attack;
   const ability = weaponAbility(item, activity, input.abilityResults);
@@ -123,16 +126,41 @@ function weaponEntry(item: FoundryItemSummary, activity: FoundryActivitySummary,
       : 0;
     attackBonus = available(input.abilityResults[ability].modifier + (trained ? proficiency : 0) + magicalBonus + rangedBonus);
   }
-  const damage = activity.damage?.[0] ?? item.damage;
-  let damageText: string | undefined;
-  const hasDamageFormula = damage?.bonus !== undefined && damage.bonus.trim().length > 0;
-  if (hasDamageFormula) { diagnostics.push('Damage formula is unsupported.'); warnings.push(`${item.name}: formula strings are not evaluated.`); }
-  if (ability !== undefined && input.abilityResults !== undefined && damage?.number !== undefined && damage.denomination !== undefined) damageText = `${damage.number}d${damage.denomination}${hasDamageFormula ? '' : signed(input.abilityResults[ability].modifier + magicalBonus)}${damage.types.length > 0 ? ` ${damage.types.join(', ')}` : ''}`;
+  const modifier = ability === undefined ? undefined : input.abilityResults?.[ability].modifier;
+  const damageModifier = modifier === undefined ? undefined : modifier + magicalBonus;
   const range = weaponRange(item, activity);
   const weaponProperties = [...new Set(item.properties.map((property) => WEAPON_PROPERTY_NAMES[property] ?? property))].sort((left, right) => left.localeCompare(right));
   const weaponMastery = hasWeaponMastery(item, input.weaponMasteries) ? humanizeMastery(item.mastery!) : undefined;
   const description = item.description?.trim();
-  return { name: item.name, source: item.name, executable: false, activation: activity.activation?.type, attackBonus, saveDc: missing('Saving throw DC is not applicable.'), factKind: 'attack', ...(range === undefined ? {} : { range }), ...(damageText === undefined ? {} : { damage: damageText }), ...(description ? { description } : {}), ...(weaponProperties.length === 0 ? {} : { weaponProperties }), ...(weaponMastery === undefined ? {} : { weaponMastery }), diagnostics };
+  const entry: ActionSheetEntry = { name: item.name, source: item.name, executable: false, activation: activity.activation?.type, attackBonus, saveDc: missing('Saving throw DC is not applicable.'), factKind: 'attack', ...(range === undefined ? {} : { range }), ...(description ? { description } : {}), ...(weaponProperties.length === 0 ? {} : { weaponProperties }), ...(weaponMastery === undefined ? {} : { weaponMastery }), diagnostics };
+  if (item.versatileDamage !== undefined && activity.includeBaseDamage !== false && attack?.type?.toLowerCase() !== 'ranged') {
+    const throwable = item.properties.includes('thr');
+    const reach = throwable && activity.range?.override !== true ? weaponReach(item) : range;
+    const variants = [
+      withWeaponDamage({ ...entry, weaponMode: 'one-handed', range: reach }, item.damage, damageModifier, warnings),
+      withWeaponDamage({ ...entry, weaponMode: 'two-handed', range: reach }, item.versatileDamage, damageModifier, warnings),
+    ];
+    if (throwable && range !== undefined && !item.activities?.some((other) => other.attack?.type?.toLowerCase() === 'ranged')) {
+      variants.push(withWeaponDamage({ ...entry, weaponMode: 'thrown' }, item.damage, damageModifier, warnings));
+    }
+    return variants;
+  }
+  const damage = activity.damage?.[0] ?? (activity.includeBaseDamage === false ? undefined : item.damage);
+  return [withWeaponDamage(entry, damage, damageModifier, warnings)];
+}
+
+function withWeaponDamage(entry: ActionSheetEntry, damage: FoundryDamagePartSummary | undefined, modifier: number | undefined, warnings: string[]): ActionSheetEntry {
+  if (damage === undefined) return entry;
+  const hasFormula = damage.customFormula !== undefined || Boolean(damage.bonus?.trim());
+  if (hasFormula) {
+    entry.diagnostics = [...entry.diagnostics, 'Damage formula is unsupported.'];
+    warnings.push(`${entry.source}: formula strings are not evaluated.`);
+  }
+  if (damage.customFormula === undefined && modifier !== undefined && damage.number !== undefined && damage.denomination !== undefined) {
+    const types = damage.types.length > 0 ? ` ${damage.types.join(', ')}` : '';
+    entry.damage = `${damage.number}d${damage.denomination}${hasFormula ? '' : signed(modifier)}${types}`;
+  }
+  return entry;
 }
 
 function hasWeaponMastery(item: FoundryItemSummary, weaponMasteries: ReadonlySet<string> | undefined): boolean {
@@ -267,6 +295,10 @@ function weaponRange(item: FoundryItemSummary, activity: FoundryActivitySummary)
   if (value === undefined && long === undefined) return units?.trim() || undefined;
   const distance = long === undefined ? String(value ?? long) : value === undefined ? String(long) : `${String(value)}/${String(long)}`;
   return `${distance}${units?.trim() ? ` ${formatRangeUnits(units)}` : ''}`;
+}
+function weaponReach(item: FoundryItemSummary): string {
+  if (item.range?.reach !== undefined) return `${item.range.reach} ${formatRangeUnits(item.range.units || 'ft')}`;
+  return item.properties.includes('rch') ? '10 ft.' : '5 ft.';
 }
 function formatRangeUnits(units: string): string { return units === 'ft' ? 'ft.' : units; }
 function signed(value: number): string { return value >= 0 ? `+${value}` : String(value); }

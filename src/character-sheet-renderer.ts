@@ -433,7 +433,8 @@ function renderActions(root: HTMLElement, actions: CharacterSheetProjection['act
     if (group.entries.length === 0) { groupRoot.createDiv({ text: 'None', cls: 'guided-character-sheet__empty-state' }); continue; }
     for (const entry of group.entries) {
       const row = groupRoot.createDiv({ cls: 'guided-character-sheet__action-row' });
-      row.createSpan({ text: entry.name, cls: 'guided-character-sheet__sheet-row-label' });
+      const name = entry.weaponMode === undefined ? entry.name : `${entry.name} (${entry.weaponMode})`;
+      row.createSpan({ text: name, cls: 'guided-character-sheet__sheet-row-label' });
       const recovery = entry.resource?.reset.kind === 'available' ? entry.resource.reset.value : undefined;
       const context = [entry.weaponProperties?.join(', '), entry.weaponMastery === undefined ? undefined : `Mastery: ${entry.weaponMastery}`, entry.source !== entry.name ? entry.source : undefined, entry.activation === undefined ? undefined : humanize(entry.activation), recovery === undefined ? undefined : humanize(recovery.replace(/-/g, ' '))].filter((value): value is string => value !== undefined && value.length > 0);
       if (context.length > 0) row.createSpan({ text: context.join(' · '), cls: 'guided-character-sheet__sheet-subtitle' });
@@ -441,24 +442,24 @@ function renderActions(root: HTMLElement, actions: CharacterSheetProjection['act
       if (factKind !== undefined) {
         const details = row.createDiv({ cls: 'guided-character-sheet__action-details' });
         if (factKind === 'attack') {
-          renderActionFact(details, 'Range', entry.range === undefined ? { kind: 'missing', reason: 'Action range is unavailable.' } : { kind: 'available', value: entry.range }, String, `${entry.name} range`);
-          renderActionFact(details, 'To hit / DC', entry.attackBonus, formatModifier, `${entry.name} to hit or DC`);
-          renderActionFact(details, 'Damage', entry.damage === undefined ? { kind: 'missing', reason: 'Action damage is unavailable.' } : { kind: 'available', value: entry.damage }, String, `${entry.name} damage`);
+          renderActionFact(details, 'Range', entry.range === undefined ? { kind: 'missing', reason: 'Action range is unavailable.' } : { kind: 'available', value: entry.range }, String, `${name} range`);
+          renderActionFact(details, 'To hit / DC', entry.attackBonus, formatModifier, `${name} to hit or DC`);
+          renderActionFact(details, 'Damage', entry.damage === undefined ? { kind: 'missing', reason: 'Action damage is unavailable.' } : { kind: 'available', value: entry.damage }, String, `${name} damage`);
         } else if (factKind === 'save') {
-          if (entry.range !== undefined) renderActionFact(details, 'Range', { kind: 'available', value: entry.range }, String, `${entry.name} range`);
+          if (entry.range !== undefined) renderActionFact(details, 'Range', { kind: 'available', value: entry.range }, String, `${name} range`);
           const saveLabel = entry.saveAbility === undefined ? '' : ` (${spellAbilityLabel(entry.saveAbility)} save)`;
-          renderActionFact(details, 'To hit / DC', entry.saveDc ?? { kind: 'missing', reason: 'Saving throw DC is unavailable.' }, (value) => `DC ${value}${entry.saveAbility === undefined ? '' : ` ${spellAbilityLabel(entry.saveAbility)}`}`, `${entry.name} to hit or DC${saveLabel}`);
-          if (entry.damage !== undefined) renderActionFact(details, 'Damage', { kind: 'available', value: entry.damage }, String, `${entry.name} damage`);
+          renderActionFact(details, 'To hit / DC', entry.saveDc ?? { kind: 'missing', reason: 'Saving throw DC is unavailable.' }, (value) => `DC ${value}${entry.saveAbility === undefined ? '' : ` ${spellAbilityLabel(entry.saveAbility)}`}`, `${name} to hit or DC${saveLabel}`);
+          if (entry.damage !== undefined) renderActionFact(details, 'Damage', { kind: 'available', value: entry.damage }, String, `${name} damage`);
         } else {
-          if (entry.range !== undefined) renderActionFact(details, 'Range', { kind: 'available', value: entry.range }, String, `${entry.name} range`);
-          if (entry.damage !== undefined) renderActionFact(details, 'Damage', { kind: 'available', value: entry.damage }, String, `${entry.name} damage`);
+          if (entry.range !== undefined) renderActionFact(details, 'Range', { kind: 'available', value: entry.range }, String, `${name} range`);
+          if (entry.damage !== undefined) renderActionFact(details, 'Damage', { kind: 'available', value: entry.damage }, String, `${name} damage`);
         }
       }
       if (entry.description !== undefined) row.createDiv({ text: entry.description, cls: 'guided-character-sheet__action-description' });
       if (entry.resource !== undefined) {
         const resourceDetails = row.createDiv({ cls: 'guided-character-sheet__action-usage' });
         if (entry.resource.current.kind === 'available' && entry.resource.maximum.kind === 'available' && typeof entry.resource.maximum.value === 'number') {
-          for (let index = 0; index < entry.resource.maximum.value; index += 1) renderUsageCheckbox(resourceDetails, `${entry.name} use ${index + 1}`, index < entry.resource.maximum.value - entry.resource.current.value, entry.resource.current, onToggleResource === undefined || entry.resourceKey === undefined ? undefined : (spent) => onToggleResource(entry.resourceKey!, spent));
+          for (let index = 0; index < entry.resource.maximum.value; index += 1) renderUsageCheckbox(resourceDetails, `${name} use ${index + 1}`, index < entry.resource.maximum.value - entry.resource.current.value, entry.resource.current, onToggleResource === undefined || entry.resourceKey === undefined ? undefined : (spent) => onToggleResource(entry.resourceKey!, spent));
         }
       }
       for (const diagnostic of entry.diagnostics) row.createDiv({ text: diagnostic, cls: 'guided-character-sheet__warning' });

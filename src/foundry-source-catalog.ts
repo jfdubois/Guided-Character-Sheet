@@ -1,6 +1,6 @@
 import { parse } from 'yaml';
 import type { CharacterRuleset } from './character-model';
-import { readFoundryActivities, readFoundryUsesDiagnostic, type FoundryActivitySummary, type FoundryUsesSummary } from './foundry-activity-summary';
+import { readFoundryActivities, readFoundryUsesDiagnostic, type FoundryActivitySummary, type FoundryDamagePartSummary, type FoundryUsesSummary } from './foundry-activity-summary';
 import { normalizeFoundryDescription } from './foundry-description';
 
 export interface FoundrySourceCatalogAdapter {
@@ -37,8 +37,9 @@ export interface FoundryItemSummary extends FoundrySourceReference {
   weight?: { value: number; units?: string };
   price?: { value: number; denomination: string };
   description?: string;
-  damage?: { number?: number; denomination?: number; bonus?: string; types: string[] };
-  range?: { value?: string | number; long?: string | number; units?: string };
+  damage?: FoundryDamagePartSummary;
+  versatileDamage?: FoundryDamagePartSummary;
+  range?: { value?: string | number; long?: string | number; reach?: number; units?: string };
   mastery?: string;
   magicalBonus?: number;
   activities?: FoundryActivitySummary[];
@@ -525,6 +526,26 @@ function itemPathCategory(parts: string[]): string | undefined {
   return marker >= 0 && parts[marker + 1] !== undefined && parts[marker + 1] !== '_folder.yml' ? parts[marker + 1] : undefined;
 }
 
+function readWeaponDamage(data: unknown): FoundryDamagePartSummary | undefined {
+  if (!isRecord(data)) return undefined;
+  const custom = isRecord(data.custom) && data.custom.enabled === true ? data.custom : undefined;
+  if (typeof data.number !== 'number' && typeof data.denomination !== 'number' && !Array.isArray(data.types) && !custom) return undefined;
+  return {
+    ...(typeof data.number === 'number' ? { number: data.number } : {}),
+    ...(typeof data.denomination === 'number' ? { denomination: data.denomination } : {}),
+    ...(typeof data.bonus === 'string' ? { bonus: data.bonus } : {}),
+    types: Array.isArray(data.types) ? data.types.filter((value): value is string => typeof value === 'string') : [],
+    ...(custom ? { customFormula: typeof custom.formula === 'string' ? custom.formula : '' } : {}),
+  };
+}
+
+function resolveVersatileDamage(base: FoundryDamagePartSummary, variant: FoundryDamagePartSummary | undefined): FoundryDamagePartSummary {
+  // Foundry's attack-data.mjs inherits the base count and type and steps up an unset die size.
+  const dieSteps = [4, 6, 8, 10, 12, 20, 100]; // CONFIG.DND5E.dieSteps
+  const steppedDie = base.denomination === undefined ? undefined : dieSteps[Math.min(dieSteps.indexOf(base.denomination) + 1, dieSteps.length - 1)];
+  return { ...variant, number: variant?.number || base.number, denomination: variant?.denomination || steppedDie, types: base.types };
+}
+
 function toItemSummary(record: FoundrySourceRecord, ruleset: CharacterRuleset): FoundryItemSummary {
   const system = isRecord(record.raw.system) ? record.raw.system : {};
   const pathCategory = itemPathCategory(record.sourcePath.split('/'));
@@ -552,10 +573,19 @@ function toItemSummary(record: FoundrySourceRecord, ruleset: CharacterRuleset): 
     : undefined;
   const strength = typeof system.strength === 'number' ? system.strength : undefined;
   const properties = Array.isArray(system.properties) ? system.properties.filter((value): value is string => typeof value === 'string') : [];
-  const baseDamage = isRecord(system.damage) && isRecord(system.damage.base) ? system.damage.base : undefined;
-  const damage = baseDamage && (typeof baseDamage.number === 'number' || typeof baseDamage.denomination === 'number' || Array.isArray(baseDamage.types)) ? { ...(typeof baseDamage.number === 'number' ? { number: baseDamage.number } : {}), ...(typeof baseDamage.denomination === 'number' ? { denomination: baseDamage.denomination } : {}), ...(typeof baseDamage.bonus === 'string' ? { bonus: baseDamage.bonus } : {}), types: Array.isArray(baseDamage.types) ? baseDamage.types.filter((value): value is string => typeof value === 'string') : [] } : undefined;
+  const damageData = isRecord(system.damage) ? system.damage : undefined;
+  const damage = readWeaponDamage(damageData?.base);
+  const versatileDamage = damage !== undefined && properties.includes('ver')
+    ? resolveVersatileDamage(damage, readWeaponDamage(damageData?.versatile))
+    : undefined;
   const rangeRaw = isRecord(system.range) ? system.range : undefined;
-  const range = rangeRaw && (rangeRaw.value !== undefined || rangeRaw.long !== undefined || typeof rangeRaw.units === 'string') ? { ...(typeof rangeRaw.value === 'string' || typeof rangeRaw.value === 'number' ? { value: rangeRaw.value } : {}), ...(typeof rangeRaw.long === 'string' || typeof rangeRaw.long === 'number' ? { long: rangeRaw.long } : {}), ...(typeof rangeRaw.units === 'string' ? { units: rangeRaw.units } : {}) } : undefined;
+  const range = rangeRaw && (rangeRaw.value !== undefined || rangeRaw.long !== undefined || typeof rangeRaw.reach === 'number' || typeof rangeRaw.units === 'string')
+    ? {
+      ...(typeof rangeRaw.value === 'string' || typeof rangeRaw.value === 'number' ? { value: rangeRaw.value } : {}),
+      ...(typeof rangeRaw.long === 'string' || typeof rangeRaw.long === 'number' ? { long: rangeRaw.long } : {}),
+      ...(typeof rangeRaw.reach === 'number' ? { reach: rangeRaw.reach } : {}),
+      ...(typeof rangeRaw.units === 'string' ? { units: rangeRaw.units } : {}),
+    } : undefined;
   const activities = readFoundryActivities(system);
   const uses = readFoundryUsesDiagnostic(system);
   const { raw: _raw, ...reference } = record;
@@ -575,7 +605,7 @@ function toItemSummary(record: FoundrySourceRecord, ruleset: CharacterRuleset): 
     ...(weight === undefined ? {} : { weight }),
     ...(price === undefined ? {} : { price }),
     ...(description === undefined ? {} : { description }),
-    ...(damage === undefined ? {} : { damage }), ...(range === undefined ? {} : { range }),
+    ...(damage === undefined ? {} : { damage }), ...(versatileDamage === undefined ? {} : { versatileDamage }), ...(range === undefined ? {} : { range }),
     ...(typeof system.mastery === 'string' ? { mastery: system.mastery } : {}), ...(typeof system.magicalBonus === 'number' ? { magicalBonus: system.magicalBonus } : {}),
     ...(activities.activities.length > 0 ? { activities: activities.activities } : {}), ...(activities.diagnostics.length > 0 || uses.diagnostics.length > 0 ? { activityDiagnostics: [...activities.diagnostics, ...uses.diagnostics] } : {}),
     ...(uses.uses ? { uses: uses.uses } : {}),

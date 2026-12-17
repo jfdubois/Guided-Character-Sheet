@@ -18,8 +18,9 @@ export interface FoundryActivitySummary {
   name?: string;
   type: string;
   activation?: { type: string; value?: number };
-  range?: { value?: string | number; units?: string; special?: string };
+  range?: { value?: string | number; units?: string; special?: string; override?: boolean };
   attack?: { ability?: string; bonus?: string; type?: string; classification?: string };
+  includeBaseDamage?: boolean;
   damage?: FoundryDamagePartSummary[];
   target?: { affects?: { type?: string }; template?: { type?: string; size?: string | number; width?: string | number; units?: string } };
   save?: { ability?: string[]; dc?: { calculation?: string; formula?: string } };
@@ -73,7 +74,15 @@ export function readFoundryActivities(system: Record<string, unknown>): { activi
         if (rangeRaw.value !== undefined && typeof rangeRaw.value !== 'string' && typeof rangeRaw.value !== 'number') diagnostics.push(`activities.${key}.range.value must be a string or number`);
         if (rangeRaw.units !== undefined && typeof rangeRaw.units !== 'string') diagnostics.push(`activities.${key}.range.units must be a string`);
         if (rangeRaw.special !== undefined && typeof rangeRaw.special !== 'string') diagnostics.push(`activities.${key}.range.special must be a string`);
-        if (typeof rangeRaw.value === 'string' || typeof rangeRaw.value === 'number' || typeof rangeRaw.units === 'string' || typeof rangeRaw.special === 'string') range = { ...(typeof rangeRaw.value === 'string' || typeof rangeRaw.value === 'number' ? { value: rangeRaw.value } : {}), ...(typeof rangeRaw.units === 'string' ? { units: rangeRaw.units } : {}), ...(typeof rangeRaw.special === 'string' ? { special: rangeRaw.special } : {}) };
+        const value = typeof rangeRaw.value === 'string' || typeof rangeRaw.value === 'number' ? rangeRaw.value : undefined;
+        if (value !== undefined || typeof rangeRaw.units === 'string' || typeof rangeRaw.special === 'string' || rangeRaw.override === true) {
+          range = {
+            ...(value === undefined ? {} : { value }),
+            ...(typeof rangeRaw.units === 'string' ? { units: rangeRaw.units } : {}),
+            ...(typeof rangeRaw.special === 'string' ? { special: rangeRaw.special } : {}),
+            ...(rangeRaw.override === true ? { override: true } : {}),
+          };
+        }
       }
     }
     const attackRaw = isRecord(raw.attack) ? raw.attack : undefined;
@@ -86,6 +95,8 @@ export function readFoundryActivities(system: Record<string, unknown>): { activi
     const attack = attackRaw && (text(attackRaw.ability) || text(attackRaw.bonus) || text(attackType?.value) || text(attackType?.classification))
       ? { ...(text(attackRaw.ability) ? { ability: text(attackRaw.ability) } : {}), ...(text(attackRaw.bonus) ? { bonus: text(attackRaw.bonus) } : {}), ...(text(attackType?.value) ? { type: text(attackType?.value) } : {}), ...(text(attackType?.classification) ? { classification: text(attackType?.classification) } : {}) } : undefined;
     const damageRaw = raw.damage === undefined ? undefined : isRecord(raw.damage) ? raw.damage : (diagnostics.push(`activities.${key}.damage must be an object`), undefined);
+    const includeBaseDamage = damageRaw?.includeBase;
+    if (includeBaseDamage !== undefined && typeof includeBaseDamage !== 'boolean') diagnostics.push(`activities.${key}.damage.includeBase must be a boolean`);
     if (damageRaw && damageRaw.parts !== undefined && !Array.isArray(damageRaw.parts)) diagnostics.push(`activities.${key}.damage.parts must be an array`);
     const damage = damageRaw && Array.isArray(damageRaw.parts) ? damageRaw.parts.flatMap((part, index) => {
       if (!isRecord(part)) { diagnostics.push(`activities.${key}.damage.parts[${index}] must be an object`); return []; }
@@ -133,7 +144,7 @@ export function readFoundryActivities(system: Record<string, unknown>): { activi
     if (saveRaw?.ability !== undefined && !Array.isArray(saveRaw.ability) && typeof saveRaw.ability !== 'string') diagnostics.push(`activities.${key}.save.ability must be a string or array`);
     const dcRaw = saveRaw && isRecord(saveRaw.dc) ? saveRaw.dc : undefined;
     const save = saveAbility?.length || dcRaw ? { ...(saveAbility && saveAbility.length > 0 ? { ability: saveAbility } : {}), ...(dcRaw ? { dc: { ...(typeof dcRaw.calculation === 'string' ? { calculation: dcRaw.calculation } : {}), ...(typeof dcRaw.formula === 'string' ? { formula: dcRaw.formula } : {}) } } : {}) } : undefined;
-    activities.push({ id, ...(text(raw.name) ? { name: text(raw.name) } : {}), type, ...(activation ? { activation } : {}), ...(range ? { range } : {}), ...(attack ? { attack } : {}), ...(target ? { target } : {}), ...(save ? { save } : {}), ...(damage && damage.length > 0 ? { damage } : {}), consumption, ...(uses ? { uses } : {}) });
+    activities.push({ id, ...(text(raw.name) ? { name: text(raw.name) } : {}), type, ...(activation ? { activation } : {}), ...(range ? { range } : {}), ...(attack ? { attack } : {}), ...(target ? { target } : {}), ...(save ? { save } : {}), ...(damage && damage.length > 0 ? { damage } : {}), ...(typeof includeBaseDamage === 'boolean' ? { includeBaseDamage } : {}), consumption, ...(uses ? { uses } : {}) });
   }
   return { activities, diagnostics };
 }

@@ -6,6 +6,42 @@ import { projectFeatureSheet } from '../src/feature-sheet-model';
 import { calculateAbilityScores } from '../src/ability-scores';
 
 describe('pinned Foundry source adapter', () => {
+  it('projects both grips for versatile weapons and keeps Strength in thrown javelin damage', async () => {
+    const index = createPinnedSourceIndex();
+    const weapons = await Promise.all([
+      index.getItemSummary('2024', 'packs/_source/equipment24/weapons/martial-melee/longsword.yml'),
+      index.getItemSummary('2024', 'packs/_source/equipment24/weapons/simple-melee/quarterstaff.yml'),
+      index.getItemSummary('2024', 'packs/_source/equipment24/weapons/simple-melee/javelin.yml'),
+      index.getItemSummary('2024', 'packs/_source/equipment24/weapons/simple-melee/spear.yml'),
+    ]);
+    const items = weapons.map((weapon) => ({ entryId: weapon!.id, source: weapon!, quantity: 1, equipped: true, provenance: [] }));
+    const document: CharacterDocument = {
+      format: 1, kind: 'guided-character', name: 'Weapon test', ruleset: '2024', step: 'background',
+      foundry: { systemVersion: '6.0.0', sourceBranch: '6.0.x', sourceCommit: 'test' },
+      mutable: {
+        preparedSpells: [], resources: [],
+        inventory: { items, currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 } },
+        equipmentStatus: items.map(({ entryId }) => ({ entryId, equipped: true, attuned: false })),
+      },
+    };
+    const attackBonus = { kind: 'available', value: 4 };
+    const result = projectActionSheet(document, {
+      inventoryItems: new Map(items.map(({ entryId, source }) => [entryId, { kind: 'available', value: source }])),
+      abilityResults: calculateAbilityScores({ method: 'dice-rolling', base: { str: 14, dex: 16, con: 10, int: 10, wis: 10, cha: 10 }, manual: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 } }),
+      proficiencyBonus: { kind: 'available', value: 2 }, weaponTraining: ['weapon:sim', 'weapon:mar'],
+    });
+    expect(result.groups.find(({ key }) => key === 'attacks')?.entries).toMatchObject([
+      { name: 'Javelin', attackBonus, range: '30/120 ft.', damage: '1d6+2 piercing' },
+      { name: 'Longsword', weaponMode: 'one-handed', attackBonus, range: '5 ft.', damage: '1d8+2 slashing' },
+      { name: 'Longsword', weaponMode: 'two-handed', attackBonus, range: '5 ft.', damage: '1d10+2 slashing' },
+      { name: 'Quarterstaff', weaponMode: 'one-handed', attackBonus, range: '5 ft.', damage: '1d6+2 bludgeoning' },
+      { name: 'Quarterstaff', weaponMode: 'two-handed', attackBonus, range: '5 ft.', damage: '1d8+2 bludgeoning' },
+      { name: 'Spear', weaponMode: 'one-handed', attackBonus, range: '5 ft.', damage: '1d6+2 piercing' },
+      { name: 'Spear', weaponMode: 'two-handed', attackBonus, range: '5 ft.', damage: '1d8+2 piercing' },
+      { name: 'Spear', weaponMode: 'thrown', attackBonus, range: '20/60 ft.', damage: '1d6+2 piercing' },
+    ]);
+  });
+
   it('finds the pinned Shortsword +1 when searching 2024 inventory items', async () => {
     const matches = await createPinnedSourceIndex().searchItems('Shortsword', { ruleset: '2024' });
     expect(matches).toEqual(expect.arrayContaining([
