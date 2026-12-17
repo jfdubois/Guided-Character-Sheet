@@ -111,6 +111,19 @@ _id: unarmed-strike`,
     });
   });
 
+  it.each([
+    ['<p>[[/damage format=extended]]</p>', undefined],
+    ['<p>This blade sheds dim light.</p>', 'This blade sheds dim light.'],
+  ])('preserves weapon description prose while omitting roll-only descriptions', async (value, expected) => {
+    const sourcePath = 'packs/_source/equipment24/weapons/test-blade.yml';
+    const catalog = createFoundrySourceCatalog(memoryAdapter({
+      [`sources/${sourcePath}`]: `type: weapon\nname: Test blade\n_id: test-blade\nsystem:\n  description:\n    value: '${value}'`,
+    }), 'sources');
+    const weapon = await catalog.getItemSummary('2024', sourcePath);
+    expect(weapon?.name).toBe('Test blade');
+    expect(weapon?.description).toBe(expected);
+  });
+
   it('resolves a legacy item explicitly referenced by 2024 content', async () => {
     const root = 'sources';
     const sourcePath = 'packs/_source/items/equipment/travelers-clothes.yml';

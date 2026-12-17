@@ -546,6 +546,8 @@ function resolveVersatileDamage(base: FoundryDamagePartSummary, variant: Foundry
   return { ...variant, number: variant?.number || base.number, denomination: variant?.denomination || steppedDie, types: base.types };
 }
 
+const ROLL_ONLY_WEAPON_DESCRIPTION = /^(?:\[\[\/(?:attack|damage) (?:format=)?extended\]\]\.? ?)+$/i;
+
 function toItemSummary(record: FoundrySourceRecord, ruleset: CharacterRuleset): FoundryItemSummary {
   const system = isRecord(record.raw.system) ? record.raw.system : {};
   const pathCategory = itemPathCategory(record.sourcePath.split('/'));
@@ -563,6 +565,8 @@ function toItemSummary(record: FoundrySourceRecord, ruleset: CharacterRuleset): 
     ? { value: system.price.value, denomination: system.price.denomination }
     : undefined;
   const description = isRecord(system.description) && typeof system.description.value === 'string' ? toPlainText(system.description.value) : undefined;
+  // Foundry expands these commands into roll cards. Actions already show the weapon's attack and damage facts.
+  const rollOnlyDescription = record.type === 'weapon' && description !== undefined && ROLL_ONLY_WEAPON_DESCRIPTION.test(description);
   // These pinned dnd5e item models mix in EquippableItemTemplate. The boolean
   // is source state, not a universal capability flag (e.g. on loot records).
   const equippable = ['weapon', 'equipment', 'tool', 'container', 'consumable'].includes(record.type)
@@ -604,7 +608,7 @@ function toItemSummary(record: FoundrySourceRecord, ruleset: CharacterRuleset): 
     properties,
     ...(weight === undefined ? {} : { weight }),
     ...(price === undefined ? {} : { price }),
-    ...(description === undefined ? {} : { description }),
+    ...(description === undefined || rollOnlyDescription ? {} : { description }),
     ...(damage === undefined ? {} : { damage }), ...(versatileDamage === undefined ? {} : { versatileDamage }), ...(range === undefined ? {} : { range }),
     ...(typeof system.mastery === 'string' ? { mastery: system.mastery } : {}), ...(typeof system.magicalBonus === 'number' ? { magicalBonus: system.magicalBonus } : {}),
     ...(activities.activities.length > 0 ? { activities: activities.activities } : {}), ...(activities.diagnostics.length > 0 || uses.diagnostics.length > 0 ? { activityDiagnostics: [...activities.diagnostics, ...uses.diagnostics] } : {}),

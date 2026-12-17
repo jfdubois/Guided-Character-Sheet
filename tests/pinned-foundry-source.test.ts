@@ -30,7 +30,8 @@ describe('pinned Foundry source adapter', () => {
       abilityResults: calculateAbilityScores({ method: 'dice-rolling', base: { str: 14, dex: 16, con: 10, int: 10, wis: 10, cha: 10 }, manual: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 } }),
       proficiencyBonus: { kind: 'available', value: 2 }, weaponTraining: ['weapon:sim', 'weapon:mar'],
     });
-    expect(result.groups.find(({ key }) => key === 'attacks')?.entries).toMatchObject([
+    const attacks = result.groups.find(({ key }) => key === 'attacks')?.entries;
+    expect(attacks).toMatchObject([
       { name: 'Javelin', attackBonus, range: '30/120 ft.', damage: '1d6+2 piercing' },
       { name: 'Longsword', weaponMode: 'one-handed', attackBonus, range: '5 ft.', damage: '1d8+2 slashing' },
       { name: 'Longsword', weaponMode: 'two-handed', attackBonus, range: '5 ft.', damage: '1d10+2 slashing' },
@@ -40,6 +41,7 @@ describe('pinned Foundry source adapter', () => {
       { name: 'Spear', weaponMode: 'two-handed', attackBonus, range: '5 ft.', damage: '1d8+2 piercing' },
       { name: 'Spear', weaponMode: 'thrown', attackBonus, range: '20/60 ft.', damage: '1d6+2 piercing' },
     ]);
+    expect(attacks?.find(({ name }) => name === 'Javelin')?.description).toBeUndefined();
   });
 
   it('finds the pinned Shortsword +1 when searching 2024 inventory items', async () => {
