@@ -65,3 +65,11 @@ export function resolveFeatureScaleLookup(reference: string, context: FeatureDam
   const value = evaluateScaleAtLevel(scale.values, context.targetLevel);
   return value === undefined ? { diagnostic: `${speciesOwner ? 'species' : 'class'} scale ${identifier} has no value at level ${context.targetLevel}.` } : { value };
 }
+
+/** Resolve the pinned source's constant-times-class-level resource maximum. */
+export function resolveClassLevelMaximum(value: unknown, classIdentifier: string | undefined, level: number): number | undefined {
+  if (typeof value !== 'string' || classIdentifier === undefined) return undefined;
+  const match = /^(\d+)\s*\*\s*@classes\.([a-z0-9-]+)\.levels$/i.exec(value.trim());
+  if (match === null || match[2] !== classIdentifier) return undefined;
+  return Number(match[1]) * level;
+}

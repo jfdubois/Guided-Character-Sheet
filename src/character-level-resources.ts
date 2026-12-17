@@ -4,7 +4,7 @@ import { getEligibleClassFeatures, getEligibleClassScales } from './class-featur
 import { getEligibleSpeciesFeatures } from './species-feature-eligibility';
 import type { CharacterResource } from './mutable-character-state';
 import { mutableRecoveryProfiles, mutableResetForPeriod, mutableResetForRecovery } from './resource-period';
-import { resolveFeatureScaleLookup } from './feature-damage-resolver';
+import { resolveClassLevelMaximum, resolveFeatureScaleLookup } from './feature-damage-resolver';
 import { proficiencyBonusForLevel } from './proficiency-bonus';
 import type { FoundryUsesSummary } from './foundry-activity-summary';
 
@@ -30,7 +30,7 @@ export function projectLevelResources(document: CharacterDocument, classSummary:
     const scale = classResource && typeof raw === 'string' && raw.startsWith('@scale.')
       ? resolveFeatureScaleLookup(raw, { classIdentifier: classSummary.source.identifier, targetLevel: progression.targetLevel, scales: classScales }).value
       : undefined;
-    const maximum = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw === '@prof' ? proficiency : scale?.type === 'number' ? scale.value : undefined;
+    const maximum = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw === '@prof' ? proficiency : scale?.type === 'number' ? scale.value : classResource ? resolveClassLevelMaximum(raw, classSummary.source.identifier, progression.targetLevel) : undefined;
     if (maximum === undefined || !Number.isInteger(maximum) || maximum < 0) { diagnostics.push(`${key}: unsupported or unresolved source maximum ${String(raw)}.`); return; }
     const recovery = mutableRecoveryProfiles(uses);
     resources.set(key, { key, current: maximum, maximum, reset, ...(recovery.length === 0 ? {} : { recovery }) });

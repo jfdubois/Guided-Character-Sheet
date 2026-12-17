@@ -40,7 +40,7 @@ import { getEligibleClassProficiencies } from './class-proficiency-eligibility';
 import { proficiencyBonusForLevel } from './proficiency-bonus';
 import { renderFoundryOverview } from './foundry-overview-renderer';
 import { isWeaponTrained, validateWeaponMasterySelections } from './weapon-training';
-import { resolveFeatureScaleLookup } from './feature-damage-resolver';
+import { resolveClassLevelMaximum, resolveFeatureScaleLookup } from './feature-damage-resolver';
 import { buildClassLevelCards, getFirstIncompleteClassLevel, renderClassLevelCards } from './class-level-cards';
 import { CharacterResetModal } from './character-reset-modal';
 import { applyCharacterLevelDraft } from './character-level-change';
@@ -2300,7 +2300,7 @@ export function collectFinalizationResources(document: CharacterDocument, classS
       ? uses.maximum
       : typeof uses?.maximum === 'string' && /^\d+$/.test(uses.maximum) ? Number(uses.maximum)
         : uses?.maximum === '@prof' ? proficiencyBonus
-          : scaleValue?.type === 'number' ? scaleValue.value : undefined;
+          : scaleValue?.type === 'number' ? scaleValue.value : classResource ? resolveClassLevelMaximum(uses?.maximum, classSummary.source.identifier, classLevel) : undefined;
     if (maximum === undefined || !Number.isInteger(maximum) || maximum < 0) return;
     const recovery = mutableRecoveryProfiles(uses);
     resources.set(key, { key, current: maximum, maximum, reset, ...(recovery.length === 0 ? {} : { recovery }) });
