@@ -8,12 +8,13 @@ import { getLevelOneClassProgression } from './level-one-progression';
 
 export interface ClassProgressionSelection { class: CharacterClassReference; targetLevel: number; subclass?: FoundrySourceReference; selections: ClassAdvancementSelection[]; }
 export type ClassAdvancementSelection =
-  | ({ advancementId: string; kind: 'trait'; selected: string[] } & PoolConstraints)
-  | ({ advancementId: string; kind: 'expertise'; selected: string[]; mode: 'expertise' } & PoolConstraints)
-  | ({ advancementId: string; kind: 'item'; selected: FoundrySourceReference[] } & PoolConstraints)
-  | ({ advancementId: string; kind: 'ability-score'; assignments: Record<string, number>; feat?: FoundrySourceReference } & AsiConstraints)
-  | { advancementId: string; kind: 'subclass'; selected?: FoundrySourceReference; options: FoundrySourceReference[] }
-  | ({ advancementId: string; kind: 'spell'; selectionRole: 'cantrips-known' | 'known-spells' | 'spellbook'; selected: FoundrySourceReference[]; ability?: string; selectedAbility?: string; count?: number; level?: number; maxLevel?: number; spellLists?: string[]; abilityOptions?: string[]; options?: SpellChoiceOption[]; raw?: Record<string, unknown>; requiresChoice?: { key: string; value: string } } & PoolConstraints);
+  | ({ advancementId: string; kind: 'trait'; selected: string[]; requiresChoice?: ChoiceRequirement } & PoolConstraints)
+  | ({ advancementId: string; kind: 'expertise'; selected: string[]; mode: 'expertise'; requiresChoice?: ChoiceRequirement } & PoolConstraints)
+  | ({ advancementId: string; kind: 'item'; selected: FoundrySourceReference[]; requiresChoice?: ChoiceRequirement } & PoolConstraints)
+  | ({ advancementId: string; kind: 'ability-score'; assignments: Record<string, number>; feat?: FoundrySourceReference; requiresChoice?: ChoiceRequirement } & AsiConstraints)
+  | { advancementId: string; kind: 'subclass'; selected?: FoundrySourceReference; options: FoundrySourceReference[]; requiresChoice?: ChoiceRequirement }
+  | ({ advancementId: string; kind: 'spell'; selectionRole: 'cantrips-known' | 'known-spells' | 'spellbook'; selected: FoundrySourceReference[]; ability?: string; selectedAbility?: string; count?: number; level?: number; maxLevel?: number; spellLists?: string[]; abilityOptions?: string[]; options?: SpellChoiceOption[]; raw?: Record<string, unknown>; requiresChoice?: ChoiceRequirement } & PoolConstraints);
+interface ChoiceRequirement { key: string; value: string; }
 interface PoolConstraints { configuredPool?: string[]; }
 interface AsiConstraints { points: number; cap?: number; locked?: string[]; fixed?: Record<string, number>; allowedAbilities?: string[]; recommendation?: Record<string, number>; featOptions?: FoundrySourceReference[]; }
 export interface ClassConfiguration { class: CharacterClassReference; foundry: CharacterFoundryReference; targetLevel: number; summary: ClassSourceSummary; advancements: ClassAdvancementSummary[]; selections: ClassAdvancementSelection[]; choices: ClassAdvancementSelection[]; passiveSelections: ClassAdvancementSelection[]; diagnostics: string[]; }
@@ -33,7 +34,7 @@ export function setClassSelection(configuration: ClassConfiguration, selection: 
   const selections = [...configuration.selections];
   if (selectionIndex === -1) selections.push(clone(selection));
   else selections[selectionIndex] = clone(selection);
-  const cleaned = selections.map((entry) => entry.kind === 'spell' && entry.requiresChoice !== undefined && !isClassSelectionAvailable(entry, selections) ? { ...entry, selected: [] } : entry);
+  const cleaned = selections.map((entry) => entry.requiresChoice !== undefined && !isClassSelectionAvailable(entry, selections) ? clearSelection(entry) : entry);
   return { ...configuration, selections: cleaned, choices: cleaned.filter((entry) => isInteractive(entry) && isClassSelectionAvailable(entry, cleaned)) };
 }
 export function mergeClassSelection(progression: ClassProgressionSelection, selection: ClassAdvancementSelection): ClassProgressionSelection {
@@ -135,7 +136,7 @@ export function toClassProgressionSelection(configuration: ClassConfiguration): 
   return { class: { ...configuration.class }, targetLevel: configuration.targetLevel, ...(subclass ? { subclass: { ...subclass } } : {}), selections: configuration.selections.map(clone) };
 }
 
-function projectSelection(a: ClassAdvancementSummary, targetLevel: number): ClassAdvancementSelection[] { const c = record(a.raw.configuration); const deps = a.dependencies.flatMap((d) => d.source ? [d.source] : []); const pool = configuredPool(c); if (a.type === 'AbilityScoreImprovement') return [{ advancementId: a.id, kind: 'ability-score', assignments: {}, points: number(c.points) ?? 2, cap: number(c.cap), locked: strings(c.locked), fixed: recordNumbers(c.fixed), recommendation: recordNumbers(c.recommendation), featOptions: deps.filter((d) => d.type.includes('feat')) }]; if (a.type === 'Subclass') return [{ advancementId: a.id, kind: 'subclass', options: deps }]; if (a.type === 'ItemChoice' && c.type === 'spell') { const count = choiceCount(c, targetLevel) ?? 1; const options = deps.filter((source) => source.type === 'spell').map((source): SpellChoiceOption => ({ value: `${source.pack}:${source.type}:${source.id}`, source, label: source.name })); return [{ advancementId: a.id, kind: 'spell', selectionRole: a.spellLevel === 0 ? 'cantrips-known' : 'known-spells', selected: [], count, ...(a.spellLevel === undefined ? {} : { level: a.spellLevel }), spellLists: [...(a.spellLists ?? [])], abilityOptions: [...(a.abilityOptions ?? [])], options, raw: a.raw, configuredPool: pool, ...(a.requiresChoice === undefined ? {} : { requiresChoice: a.requiresChoice }), ...(typeof c.ability === 'string' ? { ability: c.ability } : {}) }]; } if (a.type === 'ItemChoice') return [{ advancementId: a.id, kind: 'item', selected: [], configuredPool: pool }]; if (a.type === 'Trait' && pool.length > 0) return [c.mode === 'expertise' ? { advancementId: a.id, kind: 'expertise', mode: 'expertise', selected: [], configuredPool: pool } : { advancementId: a.id, kind: 'trait', selected: [], configuredPool: pool }]; return []; }
+function projectSelection(a: ClassAdvancementSummary, targetLevel: number): ClassAdvancementSelection[] { const c = record(a.raw.configuration); const deps = a.dependencies.flatMap((d) => d.source ? [d.source] : []); const pool = configuredPool(c); const gated = a.requiresChoice === undefined ? {} : { requiresChoice: a.requiresChoice }; if (a.type === 'AbilityScoreImprovement') return [{ advancementId: a.id, kind: 'ability-score', assignments: {}, points: number(c.points) ?? 2, cap: number(c.cap), locked: strings(c.locked), fixed: recordNumbers(c.fixed), recommendation: recordNumbers(c.recommendation), featOptions: deps.filter((d) => d.type.includes('feat')), ...gated }]; if (a.type === 'Subclass') return [{ advancementId: a.id, kind: 'subclass', options: deps, ...gated }]; if (a.type === 'ItemChoice' && c.type === 'spell') { const count = choiceCount(c, targetLevel) ?? 1; const options = deps.filter((source) => source.type === 'spell').map((source): SpellChoiceOption => ({ value: `${source.pack}:${source.type}:${source.id}`, source, label: source.name })); return [{ advancementId: a.id, kind: 'spell', selectionRole: a.spellLevel === 0 ? 'cantrips-known' : 'known-spells', selected: [], count, ...(a.spellLevel === undefined ? {} : { level: a.spellLevel }), spellLists: [...(a.spellLists ?? [])], abilityOptions: [...(a.abilityOptions ?? [])], options, raw: a.raw, configuredPool: pool, ...gated, ...(typeof c.ability === 'string' ? { ability: c.ability } : {}) }]; } if (a.type === 'ItemChoice') return [{ advancementId: a.id, kind: 'item', selected: [], configuredPool: pool, ...gated }]; if (a.type === 'Trait' && pool.length > 0) return [c.mode === 'expertise' ? { advancementId: a.id, kind: 'expertise', mode: 'expertise', selected: [], configuredPool: pool, ...gated } : { advancementId: a.id, kind: 'trait', selected: [], configuredPool: pool, ...gated }]; return []; }
 function validateSelection(selection: ClassAdvancementSelection, configuration: ClassConfiguration): void {
   const { advancementId } = selection;
   const advancement = configuration.advancements.find((entry) => entry.id === advancementId);
@@ -149,11 +150,14 @@ function validateSelection(selection: ClassAdvancementSelection, configuration: 
     }
     throw new Error(`Unknown class advancement: ${advancementId}`);
   }
+  if (selection.requiresChoice?.key !== advancement.requiresChoice?.key || selection.requiresChoice?.value !== advancement.requiresChoice?.value) {
+    throw new Error(`Invalid class choice requirement: ${advancementId}`);
+  }
+  if (!isClassSelectionAvailable(selection, configuration.selections)) {
+    if (hasClassSelectionValue(selection)) throw new Error(`Class choice is not available until its required parent selection is active: ${advancementId}`);
+    return;
+  }
   if (selection.kind === 'spell') {
-    if (advancement.requiresChoice !== undefined && !isClassSelectionAvailable({ ...selection, requiresChoice: advancement.requiresChoice }, configuration.selections)) {
-      if (hasClassSelectionValue(selection)) throw new Error(`Class choice is not available until its required parent selection is active: ${advancementId}`);
-      return;
-    }
     validateSpellSelection(selection, advancement, configuration.targetLevel);
     return;
   }
@@ -214,14 +218,19 @@ function poolValueId(value: string): string { return value.startsWith('Compendiu
 function spellNumber(source: FoundrySourceReference | undefined, key: string): number | undefined { if (source === undefined || !isRecord(source)) return undefined; return number(source[key]); }
 function spellStrings(source: FoundrySourceReference | undefined, key: string): string[] | undefined { if (source === undefined || !isRecord(source) || !Array.isArray(source[key])) return undefined; return source[key].filter((value): value is string => typeof value === 'string'); }
 function isClassSelectionAvailable(selection: ClassAdvancementSelection, selections: ClassAdvancementSelection[]): boolean {
-  if (selection.kind !== 'spell' || selection.requiresChoice === undefined) return true;
+  if (selection.requiresChoice === undefined) return true;
   const parent = selections.find((candidate) => candidate.advancementId === selection.requiresChoice?.key.replace(/^class:/, ''));
   if (parent === undefined) return false;
-  const requiredId = selection.requiresChoice.value.split('.').at(-1);
-  if (parent.kind === 'item') return parent.selected.some((value) => value.id === requiredId);
-  if (parent.kind === 'subclass') return parent.selected?.id === requiredId;
+  const required = selection.requiresChoice.value;
+  const requiredId = required.startsWith('Compendium.') ? required.split('.').at(-1) : required;
+  const matches = (value: FoundrySourceReference): boolean => `Compendium.${value.pack}.Item.${value.id}` === required || `Compendium.${value.pack}.${value.id}` === required || !required.startsWith('Compendium.') && value.id === required;
+  if (parent.kind === 'item' || parent.kind === 'spell') return parent.selected.some(matches);
+  if (parent.kind === 'subclass') return parent.selected !== undefined && matches(parent.selected);
+  if (parent.kind === 'ability-score') return parent.feat !== undefined && matches(parent.feat);
+  if (parent.kind === 'trait' || parent.kind === 'expertise') return parent.selected.some((value) => value === required || value === requiredId);
   return false;
 }
+function clearSelection(selection: ClassAdvancementSelection): ClassAdvancementSelection { if (selection.kind === 'trait' || selection.kind === 'expertise') return { ...selection, selected: [] }; if (selection.kind === 'item' || selection.kind === 'spell') return { ...selection, selected: [] }; if (selection.kind === 'subclass') return { ...selection, selected: undefined }; return { ...selection, assignments: {}, feat: undefined }; }
 function isInteractive(s: ClassAdvancementSelection): boolean { return s.kind === 'trait' || s.kind === 'expertise' || s.kind === 'item' || s.kind === 'spell' || s.kind === 'subclass' || s.kind === 'ability-score'; }
 function unresolvedDiagnostics(as: ClassAdvancementSummary[], summary: ClassSourceSummary): string[] { return as.flatMap((a) => a.dependencies.filter((d) => !d.source && d.reason !== 'unresolved selector').map((d) => `Unresolved class dependency at ${summary.source.sourcePath}: ${a.id} -> ${d.uuid}`)).concat(as.filter((a) => !['HitPoints', 'Trait', 'ItemGrant', 'ScaleValue', 'ItemChoice', 'Subclass', 'AbilityScoreImprovement'].includes(a.type)).map((a) => `Unsupported class advancement at ${summary.source.sourcePath}: ${a.id} (${a.type})`)); }
 function foundry(s: SourceSnapshot): CharacterFoundryReference { return { systemVersion: s.systemVersion, sourceBranch: s.branch, sourceCommit: s.commit }; }

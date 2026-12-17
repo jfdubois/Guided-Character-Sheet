@@ -263,7 +263,7 @@ describe('class configuration', () => {
     const cantrip = { ...ref('cantrip', 'spells', 'Produce Flame'), type: 'spell' as const, level: 0, spellLists: ['druid'] };
     const result = buildClassConfiguration(summary([
       { id: 'primal-order', type: 'ItemChoice', level: 1, title: 'Primal Order', hint: '', dependencies: [{ uuid: 'Compendium.dnd5e.classfeatures24.Item.magician', source: magician }], raw: { configuration: { choices: 1, type: 'feat', pool: ['Compendium.dnd5e.classfeatures24.Item.magician'] } } },
-      { id: 'magician-cantrip', type: 'ItemChoice', level: 1, title: 'Primal Order: Magician', hint: '', spellLevel: 0, spellLists: ['druid'], dependencies: [{ uuid: 'cantrip', source: cantrip }], requiresChoice: { key: 'class:primal-order', value: 'Compendium.dnd5e.classfeatures24.Item.magician' }, raw: { configuration: { choices: 1, type: 'spell', restriction: { level: 0, list: ['class:druid'] } } } },
+      { id: 'magician-cantrip', type: 'ItemChoice', level: 1, title: 'Primal Order: Magician', hint: '', spellLevel: 0, spellLists: ['druid'], dependencies: [{ uuid: 'cantrip', source: cantrip }], requiresChoice: { key: 'class:primal-order', value: `Compendium.${magician.pack}.Item.${magician.id}` }, raw: { configuration: { choices: 1, type: 'spell', restriction: { level: 0, list: ['class:druid'] } } } },
     ]), snapshot, 1);
     expect(result.choices.map((entry) => entry.advancementId)).toEqual(['primal-order']);
     const selected = setClassSelection(result, { ...result.choices[0], selected: [magician] } as Extract<ClassAdvancementSelection, { kind: 'item' }>);
@@ -271,6 +271,26 @@ describe('class configuration', () => {
     const withSpell = setClassSelection(selected, { ...selected.choices[1], selected: [cantrip] } as Extract<ClassAdvancementSelection, { kind: 'spell' }>);
     const cleared = setClassSelection(withSpell, { ...withSpell.choices[0], selected: [] } as Extract<ClassAdvancementSelection, { kind: 'item' }>);
     expect(cleared.selections.find((entry) => entry.advancementId === 'magician-cantrip')).toMatchObject({ selected: [] });
+  });
+
+  it('gates nested non-spell choices behind their selected source parent', () => {
+    const skilled = ref('skilled', 'feats24', 'Skilled');
+    const source = summary([
+      { id: 'origin-feat', type: 'ItemChoice', level: 1, title: 'Origin feat', hint: '', dependencies: [{ uuid: 'Compendium.dnd5e.feats24.Item.skilled', source: skilled }], raw: { configuration: { choices: 1, type: 'feat', pool: ['Compendium.dnd5e.feats24.Item.skilled'] } } },
+      { id: 'skilled-proficiencies', type: 'Trait', level: 1, title: 'Skilled: Proficiencies', hint: '', dependencies: [], requiresChoice: { key: 'class:origin-feat', value: `Compendium.${skilled.pack}.Item.${skilled.id}` }, raw: { configuration: { choices: 3, pool: ['skills:acr', 'skills:ani', 'tools:art:*'] } } },
+    ]);
+    const initial = buildClassConfiguration(source, snapshot, 1);
+    const child = initial.selections.find((entry) => entry.advancementId === 'skilled-proficiencies');
+    expect(initial.choices.map((entry) => entry.advancementId)).toEqual(['origin-feat']);
+    expect(() => setClassSelection(initial, { ...child!, kind: 'trait', selected: ['skills:acr'] } as ClassAdvancementSelection)).toThrow(/not available/);
+
+    const withFeat = setClassSelection(initial, { ...initial.choices[0]!, kind: 'item', selected: [skilled] } as ClassAdvancementSelection);
+    expect(withFeat.choices.map((entry) => entry.advancementId)).toEqual(['origin-feat', 'skilled-proficiencies']);
+    const withProficiencies = setClassSelection(withFeat, { ...withFeat.choices[1]!, kind: 'trait', selected: ['skills:acr', 'skills:ani', 'tools:art:alchemist'] } as ClassAdvancementSelection);
+    expect(validateClassConfiguration(withProficiencies, { summary: source, snapshot, class: initial.class, configuration: initial })).toEqual([]);
+    const withoutFeat = setClassSelection(withProficiencies, { ...withProficiencies.choices[0]!, kind: 'item', selected: [] } as ClassAdvancementSelection);
+    expect(withoutFeat.choices.map((entry) => entry.advancementId)).toEqual(['origin-feat']);
+    expect(withoutFeat.selections.find((entry) => entry.advancementId === 'skilled-proficiencies')).toMatchObject({ selected: [] });
   });
 
   it('uses the active target level when selecting a numbered spell choice group', () => {
