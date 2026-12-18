@@ -24,6 +24,32 @@ function memoryAdapter(): SourceStoreAdapter & { files: Map<string, string | Arr
 }
 
 describe('source store', () => {
+  it('rejects changed Git blobs before publishing and preserves an old manifest', async () => {
+    const adapter = memoryAdapter();
+    const base = 'plugins/guided-character-sheet';
+    const oldManifest = 'existing snapshot';
+    adapter.files.set(`${base}/source-sync-manifest.json`, oldManifest);
+    await expect(new SourceStore(adapter, base).download(request, [
+      { path: 'system.json', sha: 'a'.repeat(40) },
+    ], snapshot, async () => new TextEncoder().encode('{"version":"6.0.0"}').buffer, { verifyGitBlobs: true })).rejects.toThrow('does not match Git blob');
+    expect(adapter.files.get(`${base}/source-sync-manifest.json`)).toBe(oldManifest);
+    expect(adapter.files.has(`${base}/sources/system.json`)).toBe(false);
+  });
+
+  it('publishes official metadata after validating its Git blob', async () => {
+    const adapter = memoryAdapter();
+    const bytes = new TextEncoder().encode('official');
+    // git hash-object --stdin for the literal "official"
+    const header = new TextEncoder().encode(`blob ${bytes.byteLength}\0`);
+    const gitBytes = new Uint8Array(header.length + bytes.length);
+    gitBytes.set(header); gitBytes.set(bytes, header.length);
+    const digest = await crypto.subtle.digest('SHA-1', gitBytes);
+    const sha = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
+    const manifest = await new SourceStore(adapter, 'plugins/guided-character-sheet').download(request,
+      [{ path: 'lang/en.json', sha }], snapshot, async () => bytes.buffer, { verifyGitBlobs: true });
+    expect(manifest.files['lang/en.json']?.remoteSha).toBe(sha);
+    expect(adapter.files.has('plugins/guided-character-sheet/sources/lang/en.json')).toBe(true);
+  });
   it('accepts an absolute plugin base without duplicating the vault base path', async () => {
     const base = '/workspace/test-vault';
     const calls: string[] = [];

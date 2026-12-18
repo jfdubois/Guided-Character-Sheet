@@ -1,7 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { fetchSourceSnapshot, fetchSourceTree, rawSourceUrl } from '../src/source-tree';
+import { fetchPinnedSourceBundle, fetchSourceSnapshot, fetchSourceTree, pinnedSourceUrl, rawSourceUrl } from '../src/source-tree';
 
 describe('GitHub source tree client', () => {
+  it('pins official metadata and pack paths to one commit', async () => {
+    const request = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', prefix: 'packs/_source/' };
+    const sha = 'a'.repeat(40);
+    const paths = ['system.json', 'module/config.mjs', 'lang/en.json', 'LICENSE.txt', 'packs/_source/races/human.yml'];
+    const urls: string[] = [];
+    const result = await fetchPinnedSourceBundle(request, async (url) => {
+      urls.push(url);
+      return url.includes('/commits/') ? { sha } : { truncated: false, tree: paths.map((path) => ({ path, type: 'blob', sha: 'b'.repeat(40) })) };
+    }, async (url) => { urls.push(url); return JSON.stringify({ version: '6.0.0' }); });
+    expect(result.snapshot.commit).toBe(sha);
+    expect(result.entries.map((entry) => entry.path)).toEqual([...paths].sort((a, b) => a.localeCompare(b)));
+    expect(urls[1]).toContain(`/git/trees/${sha}`);
+    expect(urls[2]).toContain(`/${sha}/system.json`);
+    expect(pinnedSourceUrl(request, sha, result.entries[0]!)).toContain(`/${sha}/`);
+  });
+
+  it('rejects missing official metadata and unsupported versions', async () => {
+    const request = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', prefix: 'packs/_source/' };
+    const paths = ['system.json', 'module/config.mjs', 'lang/en.json', 'LICENSE.txt', 'packs/_source/races/human.yml'];
+    const get = (included: string[]) => async (url: string) => url.includes('/commits/') ? { sha: 'a'.repeat(40) } : { truncated: false, tree: included.map((path) => ({ path, type: 'blob', sha: 'b'.repeat(40) })) };
+    await expect(fetchPinnedSourceBundle(request, get(paths.slice(1)), async () => JSON.stringify({ version: '6.0.0' }))).rejects.toThrow('Missing official source metadata');
+    await expect(fetchPinnedSourceBundle(request, get(paths), async () => JSON.stringify({ version: '6.2.0' }))).rejects.toThrow('Unsupported Foundry dnd5e system version');
+  });
   it('reads the tree commit and Foundry system version as a snapshot', async () => {
     const request = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', prefix: 'packs/_source/' };
     const snapshot = await fetchSourceSnapshot(request, async (url) => url.includes('/git/trees/') ? { truncated: false, sha: 'a'.repeat(40), tree: [] } : {}, async () => JSON.stringify({ version: '6.0.0' }));

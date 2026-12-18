@@ -1,6 +1,6 @@
 import { FileSystemAdapter, Notice, Plugin, normalizePath, requestUrl } from 'obsidian';
-import { fetchSourceSnapshot, fetchSourceTree, type SourceTreeRequest } from './source-tree';
-import { SourceStore, sourceUrl, createFileSystemAdapter } from './source-store';
+import { fetchPinnedSourceBundle, fetchSourceTree, pinnedSourceUrl, type SourceTreeRequest } from './source-tree';
+import { SourceStore, createFileSystemAdapter } from './source-store';
 import { GuidedCharacterSheetSettingTab, type SettingsActions } from './settings';
 import { DEFAULT_SETTINGS, formatComparisonNotice, validateSettings, type GuidedCharacterSheetSettings } from './settings-model';
 import { OperationMutex } from './operation-mutex';
@@ -69,7 +69,7 @@ export default class GuidedCharacterSheetPlugin extends Plugin implements Settin
   }
 
 
-  async downloadSources(): Promise<void> { return this.operations.run(() => this.run('Download sources', async () => { const request = this.request(); const snapshot = await fetchSourceSnapshot(request, async (url) => (await requestUrl({ url })).json, async (url) => (await requestUrl({ url })).text); const entries = await fetchSourceTree(request, async (url) => (await requestUrl({ url })).json); const notice = new Notice(`Downloading sources: 0/${entries.length}`, 0); try { await this.store.download(request, entries, snapshot, async (entry) => (await requestUrl({ url: sourceUrl(request, entry) })).arrayBuffer, { onProgress: (completed, total) => notice.setMessage(`Downloading sources: ${completed}/${total}`) }); new Notice(`Downloaded ${entries.length} source files.`); } finally { notice.hide(); } })); }
+  async downloadSources(): Promise<void> { return this.operations.run(() => this.run('Download sources', async () => { const request = this.request(); const { snapshot, entries } = await fetchPinnedSourceBundle(request, async (url) => (await requestUrl({ url })).json, async (url) => (await requestUrl({ url })).text); const notice = new Notice(`Downloading sources: 0/${entries.length}`, 0); try { await this.store.download(request, entries, snapshot, async (entry) => (await requestUrl({ url: pinnedSourceUrl(request, snapshot.commit, entry) })).arrayBuffer, { verifyGitBlobs: true, onProgress: (completed, total) => notice.setMessage(`Downloading sources: ${completed}/${total}`) }); new Notice(`Downloaded ${entries.length} source files.`); } finally { notice.hide(); } })); }
   async compareWithOnline(): Promise<void> { return this.operations.run(() => this.run('Compare with online', async () => { const request = this.request(); const entries = await fetchSourceTree(request, async (url) => (await requestUrl({ url })).json); new Notice(formatComparisonNotice(await this.store.compare(request, entries))); })); }
   private request(): SourceTreeRequest { return { owner: this.settings.owner, repo: this.settings.repo, branch: this.settings.branch, prefix: 'packs/_source/' }; }
   private async run(name: string, action: () => Promise<void>): Promise<void> { try { await action(); } catch (error) { new Notice(`${name} failed: ${error instanceof Error ? error.message : String(error)}`); } }

@@ -25,8 +25,12 @@ Guided Character Sheet does not collect analytics or require an account. When
 the user requests a source download, the plugin connects to GitHub to retrieve
 data from the public
 [Foundry VTT D&D 5e repository](https://github.com/foundryvtt/dnd5e). Downloaded
-source definitions and created characters are stored locally. Downloaded
-JavaScript or TypeScript is not executed as plugin code.
+source definitions, `system.json`, English labels, configuration reference,
+and license notice are stored locally alongside created characters. A source
+download resolves one Git commit and checks every file against its Git blob
+hash. The supported source version is currently dnd5e 6.0.x; older installed
+pack downloads remain usable and can be refreshed to obtain the metadata.
+Downloaded JavaScript or TypeScript is not executed as plugin code.
 
 ## License and attribution
 

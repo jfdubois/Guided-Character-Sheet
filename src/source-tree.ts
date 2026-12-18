@@ -6,6 +6,11 @@ export interface SourceTreeRequest {
 }
 
 export const SOURCE_PREFIX = 'packs/_source/';
+export const OFFICIAL_METADATA_PATHS = ['system.json', 'module/config.mjs', 'lang/en.json', 'LICENSE.txt'] as const;
+
+export function isAllowedSourcePath(path: string): boolean {
+  return (path.startsWith(SOURCE_PREFIX) || (OFFICIAL_METADATA_PATHS as readonly string[]).includes(path)) && isSafePath(path);
+}
 
 export interface SourceTreeEntry {
   path: string;
@@ -21,6 +26,43 @@ export interface SourceSnapshot {
 }
 
 export type RequestJson = (url: string) => Promise<unknown>;
+
+/** Resolve a moving ref once, then read every file from that exact commit. */
+export async function fetchPinnedSourceBundle(
+  request: SourceTreeRequest,
+  requestJson: RequestJson,
+  fetchText: (url: string) => Promise<string>,
+): Promise<{ snapshot: SourceSnapshot; entries: SourceTreeEntry[] }> {
+  validateSourceTreeRequest(request);
+  const base = `https://api.github.com/repos/${request.owner}/${request.repo}`;
+  const commitResponse: unknown = await requestJson(`${base}/commits/${encodeURIComponent(request.branch)}`);
+  if (!isRecord(commitResponse) || !isValidGitSha(commitResponse.sha)) throw new Error('Invalid GitHub commit response');
+  const commit = commitResponse.sha;
+  const treeResponse: unknown = await requestJson(`${base}/git/trees/${commit}?recursive=1`);
+  if (!isRecord(treeResponse) || treeResponse.truncated !== false || !Array.isArray(treeResponse.tree)) throw new Error('Invalid GitHub tree response');
+  const entries: SourceTreeEntry[] = [];
+  for (const item of treeResponse.tree) {
+    if (!isRecord(item) || typeof item.path !== 'string' || typeof item.type !== 'string' || typeof item.sha !== 'string') throw new Error('Invalid GitHub tree entry');
+    if (!isSafePath(item.path)) throw new Error('Unsafe source tree path');
+    if (item.type === 'blob' && isAllowedSourcePath(item.path)) {
+      if (!isValidGitSha(item.sha)) throw new Error('Invalid GitHub tree entry');
+      entries.push({ path: item.path, sha: item.sha });
+    }
+  }
+  for (const path of OFFICIAL_METADATA_PATHS) if (!entries.some((entry) => entry.path === path)) throw new Error(`Missing official source metadata: ${path}`);
+  if (!entries.some((entry) => entry.path.startsWith(SOURCE_PREFIX))) throw new Error('Foundry source tree contains no pack records');
+  const systemUrl = pinnedSourceUrl(request, commit, entries.find((entry) => entry.path === 'system.json')!);
+  let system: unknown;
+  try { system = JSON.parse(await fetchText(systemUrl)); } catch { throw new Error('Invalid Foundry system metadata'); }
+  if (!isRecord(system) || typeof system.version !== 'string' || !/^6\.0\.\d+$/.test(system.version)) throw new Error('Unsupported Foundry dnd5e system version');
+  return { snapshot: { owner: request.owner, repo: request.repo, branch: request.branch, commit, systemVersion: system.version }, entries: entries.sort((a, b) => a.path.localeCompare(b.path)) };
+}
+
+export function pinnedSourceUrl(request: SourceTreeRequest, commit: string, entry: SourceTreeEntry): string {
+  validateSourceTreeRequest(request);
+  if (!isValidGitSha(commit) || !isValidGitSha(entry.sha) || !isAllowedSourcePath(entry.path)) throw new Error('Invalid pinned source entry');
+  return `https://raw.githubusercontent.com/${request.owner}/${request.repo}/${commit}/${entry.path.split('/').map(encodeURIComponent).join('/')}`;
+}
 
 export async function fetchSourceTree(
   request: SourceTreeRequest,

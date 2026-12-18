@@ -1,5 +1,5 @@
 import type { SourceSnapshot, SourceTreeEntry } from './source-tree';
-import { rawSourceUrl, SOURCE_PREFIX, validateSourceTreeRequest, type SourceTreeRequest } from './source-tree';
+import { isAllowedSourcePath, rawSourceUrl, SOURCE_PREFIX, validateSourceTreeRequest, type SourceTreeRequest } from './source-tree';
 import { compareSources, type ComparisonResult, type SourceManifestEntry } from './source-comparison';
 import type { FileSystemAdapter, ListedFiles } from 'obsidian';
 
@@ -29,6 +29,7 @@ export type FetchSourceBytes = (entry: SourceTreeEntry) => Promise<ArrayBuffer>;
 export interface SourceDownloadOptions {
   workerLimit?: number;
   onProgress?: (completed: number, total: number) => void;
+  verifyGitBlobs?: boolean;
 }
 
 export function createFileSystemAdapter(adapter: FileSystemAdapter): SourceStoreAdapter {
@@ -111,6 +112,7 @@ export class SourceStore {
         const entry = entries[index];
         validatePath(entry.path);
         const bytes = await fetchBytes(entry);
+        if (options.verifyGitBlobs && await gitBlobSha(bytes) !== entry.sha.toLowerCase()) throw new Error(`Source content does not match Git blob ${entry.path}`);
         const localSha256 = await sha256(bytes);
         downloaded[index] = { entry, bytes, localSha256 };
         completed += 1;
@@ -202,7 +204,7 @@ export function sourceUrl(request: SourceTreeRequest, entry: SourceTreeEntry): s
 }
 
 function validatePath(path: string): void {
-  if (!path.startsWith(SOURCE_PREFIX) || path.includes('\\') || path.split('/').includes('..') || path.startsWith('/') || path.split('/').includes('')) {
+  if (!isAllowedSourcePath(path)) {
     throw new Error('Unsafe source path');
   }
 }
@@ -216,7 +218,7 @@ function validateManifest(value: unknown, request: SourceTreeRequest): SourceMan
   if ((!isDevelopmentLegacyManifest && metadataKeys.length !== 7) || !requiredMetadata.every((key) => metadataKeys.includes(key)) || typeof manifest.owner !== 'string' || typeof manifest.repo !== 'string' || typeof manifest.branch !== 'string' || typeof manifest.prefix !== 'string' || typeof manifest.fetchedAt !== 'string' || manifest.owner !== request.owner || manifest.repo !== request.repo || manifest.branch !== request.branch || manifest.prefix !== SOURCE_PREFIX || manifest.prefix !== request.prefix || Number.isNaN(Date.parse(manifest.fetchedAt)) || new Date(manifest.fetchedAt).toISOString() !== manifest.fetchedAt) throw new Error('Invalid source manifest');
   validateSnapshot(manifest.snapshot, request);
   for (const [path, entry] of Object.entries(value.files)) {
-    if (!path.startsWith(SOURCE_PREFIX) || !path.split('/').every(Boolean) || path.includes('\\') || path.split('/').includes('..') || !entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('Invalid source manifest');
+    if (!isAllowedSourcePath(path) || !entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('Invalid source manifest');
     const { remoteSha, localSha256 } = entry as Partial<SourceManifestEntry>;
     const entryKeys = Object.keys(entry);
     if (entryKeys.length !== 2 || !entryKeys.includes('remoteSha') || !entryKeys.includes('localSha256') || typeof remoteSha !== 'string' || typeof localSha256 !== 'string' || !/^[0-9a-f]{40}$/i.test(remoteSha) || !/^[0-9a-f]{64}$/i.test(localSha256)) throw new Error('Invalid source manifest');
@@ -236,5 +238,14 @@ async function safeExists(adapter: SourceStoreAdapter, path: string): Promise<bo
 
 async function sha256(bytes: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function gitBlobSha(bytes: ArrayBuffer): Promise<string> {
+  const header = new TextEncoder().encode(`blob ${bytes.byteLength}\0`);
+  const input = new Uint8Array(header.length + bytes.byteLength);
+  input.set(header);
+  input.set(new Uint8Array(bytes), header.length);
+  const digest = await crypto.subtle.digest('SHA-1', input);
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
