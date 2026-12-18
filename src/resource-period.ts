@@ -2,8 +2,9 @@ import type { FoundryUsesSummary } from './foundry-activity-summary';
 
 export type MutableReset = 'none' | 'short-rest' | 'long-rest';
 export interface MutableRecoveryProfile {
-  period: Exclude<MutableReset, 'none'>;
-  type: 'recover-all' | 'formula';
+  /** Known rest periods are normalized; other Foundry periods are preserved verbatim. */
+  period: string;
+  type: string;
   formula?: string;
 }
 
@@ -23,14 +24,7 @@ export function mutableResetForRecovery(recovery: Array<{ period: string }>): Mu
 
 /** Return a rest reset only when source uses can represent a mutable resource. */
 export function recoverableResetForUses(uses: FoundryUsesSummary | undefined): Exclude<MutableReset, 'none'> | undefined {
-  if (uses === undefined) return undefined;
-  const maximum = uses.maximum;
-  const hasUsableMaximum = typeof maximum === 'number'
-    ? Number.isInteger(maximum) && maximum >= 0
-    : typeof maximum === 'string'
-      && maximum === maximum.trim()
-      && (/^\d+$/.test(maximum) || maximum === '@prof' || /^@scale\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(maximum));
-  if (!hasUsableMaximum) return undefined;
+  if (uses?.maximum === undefined || typeof uses.maximum === 'string' && uses.maximum.trim().length === 0) return undefined;
   const reset = mutableResetForRecovery(uses.recovery);
   return reset === 'short-rest' || reset === 'long-rest' ? reset : undefined;
 }
@@ -39,10 +33,9 @@ export function recoverableResetForUses(uses: FoundryUsesSummary | undefined): E
 export function mutableRecoveryProfiles(uses: FoundryUsesSummary | undefined): MutableRecoveryProfile[] {
   if (uses === undefined) return [];
   return uses.recovery.flatMap((entry): MutableRecoveryProfile[] => {
-    const period = mutableResetForPeriod(entry.period);
-    if (period !== 'short-rest' && period !== 'long-rest') return [];
-    if (entry.type === undefined || entry.type === 'recoverAll') return [{ period, type: 'recover-all' }];
-    if (entry.type === 'formula' && typeof entry.formula === 'string' && entry.formula.trim() === entry.formula && entry.formula.length > 0) return [{ period, type: 'formula', formula: entry.formula }];
-    return [];
+    const normalized = mutableResetForPeriod(entry.period);
+    const period = normalized === 'short-rest' || normalized === 'long-rest' ? normalized : entry.period;
+    const type = entry.type ?? 'recoverAll';
+    return [{ period, type: type === 'recoverAll' ? 'recover-all' : type === 'loseAll' ? 'lose-all' : type, ...(typeof entry.formula === 'string' ? { formula: entry.formula } : {}) }];
   });
 }

@@ -950,6 +950,17 @@
   margin-top: var(--size-4-1);
 }
 
+.guided-character-sheet__resource-counter {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--size-4-2);
+}
+
+.guided-character-sheet__resource-counter input {
+  max-width: 5rem;
+  text-align: center;
+}
+
 .guided-character-sheet__action-description {
   color: var(--text-muted);
   line-height: var(--line-height-normal);

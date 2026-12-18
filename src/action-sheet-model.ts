@@ -2,6 +2,7 @@ import type { Ability, AbilityScoreResults } from './ability-scores';
 import type { CharacterDocument } from './character-model';
 import type { FoundryActivitySummary, FoundryDamagePartSummary, FoundryUsesSummary } from './foundry-activity-summary';
 import type { FeatureSheetActivity } from './feature-sheet-model';
+import type { CharacterResource } from './mutable-character-state';
 import type { FoundryItemSummary, FoundrySpellSummary } from './foundry-source-catalog';
 import type { ResolvedInventoryItems } from './inventory-sheet-model';
 import type { SheetValue } from './character-sheet-model';
@@ -29,6 +30,7 @@ export interface ActionSheetEntry {
   weaponMastery?: string;
   resource?: { current: SheetValue<number>; maximum: SheetValue<number | string>; reset: SheetValue<string> };
   resourceKey?: string;
+  resourceState?: CharacterResource;
   diagnostics: string[];
   factKind?: 'attack' | 'save' | 'damage';
 }
@@ -36,10 +38,12 @@ export interface ActionSheetGroup { key: ActionGroupKey; label: string; entries:
 export interface ActionSheetProjection { groups: ActionSheetGroup[]; combatReference: string[]; weaponReferences?: Array<{ name: string; description?: string }>; warnings: string[]; }
 export interface ActionSheetSpellRow { name: string; level?: number; source: SheetValue<FoundrySpellSummary>; prepared?: SheetValue<boolean>; ownership?: string[]; }
 export interface ActionSheetFeatureActivity { sourceName: string; activity: FeatureSheetActivity; }
+export interface ActionSheetFeatureResource { name: string; resource: NonNullable<FeatureSheetActivity['resource']>; }
 export interface ActionSheetProjectionInput {
   inventoryItems?: ResolvedInventoryItems;
   spellRows?: ActionSheetSpellRow[];
   featureActivities?: ActionSheetFeatureActivity[];
+  featureResources?: ActionSheetFeatureResource[];
   abilityResults?: AbilityScoreResults;
   proficiencyBonus: SheetValue<number>;
   weaponTraining: string[];
@@ -85,6 +89,11 @@ export function projectActionSheet(document: CharacterDocument, input: ActionShe
     for (const activity of row.source.value.activities ?? []) add(activityGroup(activity), activityEntry(row.name, row.name, activity, false, input, row.source.value));
   }
   for (const feature of input.featureActivities ?? []) add(activityGroup(feature.activity, feature.activity.resource !== undefined, true), activityEntry(feature.sourceName, feature.sourceName, feature.activity, true, input));
+  for (const feature of input.featureResources ?? []) add('limited-use', {
+    name: feature.name, source: feature.name, executable: false, attackBonus: missing('Attack modifier is not applicable.'),
+    resource: { current: feature.resource.current, maximum: feature.resource.maximum, reset: feature.resource.reset },
+    resourceKey: feature.resource.key, ...(feature.resource.state === undefined ? {} : { resourceState: feature.resource.state }), diagnostics: [],
+  });
   if (input.includeCombatReference) add('attacks', unarmedStrike(input));
   for (const group of groups) group.entries.sort((left, right) => left.name.localeCompare(right.name) || left.source.localeCompare(right.source));
   const references = new Map<string, { name: string; description?: string }>();
@@ -189,7 +198,7 @@ function activityEntry(name: string, source: string, activity: FeatureSheetActiv
   const range = formatActivityRange(activity.range ?? spell?.range, activity.target);
   const attackBonus: SheetValue<number> = activity.attack === undefined ? missing<number>('Attack modifier is not applicable.') : spell !== undefined ? (input?.spellAttackBonus ?? missing<number>('Spell attack bonus is unavailable.')) : missing<number>('Attack modifier is unavailable.');
   const factKind = activity.attack !== undefined || activity.type.toLowerCase() === 'attack' ? 'attack' : save !== undefined ? 'save' : damage !== undefined ? 'damage' : undefined;
-  return { name: activity.name ?? name, source, executable: false, activation: activity.activation?.type, attackBonus, saveDc, ...(factKind === undefined ? {} : { factKind }), ...(save?.ability?.[0] === undefined ? {} : { saveAbility: save.ability[0] }), ...(range === undefined ? {} : { range }), ...(damage === undefined ? {} : { damage }), ...(activity.target === undefined ? {} : { target: activity.target }), ...(save === undefined ? {} : { save }), ...(resourceValue === undefined ? {} : { resource: { current: resourceValue.current, maximum: resourceValue.maximum, reset: resourceValue.reset }, ...(resourceKey === undefined ? {} : { resourceKey }) }), diagnostics };
+  return { name: activity.name ?? name, source, executable: false, activation: activity.activation?.type, attackBonus, saveDc, ...(factKind === undefined ? {} : { factKind }), ...(save?.ability?.[0] === undefined ? {} : { saveAbility: save.ability[0] }), ...(range === undefined ? {} : { range }), ...(damage === undefined ? {} : { damage }), ...(activity.target === undefined ? {} : { target: activity.target }), ...(save === undefined ? {} : { save }), ...(resourceValue === undefined ? {} : { resource: { current: resourceValue.current, maximum: resourceValue.maximum, reset: resourceValue.reset }, ...(resourceKey === undefined ? {} : { resourceKey }), ...(featureResource?.state === undefined ? {} : { resourceState: featureResource.state }) }), diagnostics };
 }
 function unarmedStrike(input: ActionSheetProjectionInput): ActionSheetEntry {
   const strength = input.abilityResults?.str.modifier;

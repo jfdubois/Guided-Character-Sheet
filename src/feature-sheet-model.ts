@@ -2,11 +2,12 @@ import type { CharacterDocument } from './character-model';
 import type { BackgroundFeatureSummary, BackgroundSourceSummary, ClassFeatureSummary, ClassSourceSummary, GrantedFeatSourceSummary, SpeciesFeatureSummary, SpeciesSourceSummary } from './character-sources';
 import type { FoundrySourceReference } from './foundry-source-catalog';
 import type { FoundryActivitySummary, FoundryUsesSummary } from './foundry-activity-summary';
+import type { CharacterResource } from './mutable-character-state';
 import type { SheetValue } from './character-sheet-model';
-import { recoverableResetForUses } from './resource-period';
 import { resolveFeatureDamagePart, resolveFeatureScaleLookup } from './feature-damage-resolver';
+import { resolveSourceResourceMaximum, sourceResourceMaximumContext } from './source-resource-maximum';
+import { mutableRecoveryProfiles, mutableResetForRecovery } from './resource-period';
 import { getEligibleSpeciesFeatures, totalCharacterLevel } from './species-feature-eligibility';
-import { proficiencyBonusForLevel } from './proficiency-bonus';
 import { getEligibleClassFeatures, getEligibleClassScales } from './class-feature-eligibility';
 
 export type FeatureSheetCategory = 'class' | 'species' | 'background' | 'feats';
@@ -17,6 +18,7 @@ export interface FeatureSheetResource {
   current: SheetValue<number>;
   maximum: SheetValue<number | string>;
   reset: SheetValue<string>;
+  state?: CharacterResource;
 }
 
 export interface FeatureSheetEntry {
@@ -59,7 +61,6 @@ export function featureActivityResourceKey(sourcePath: string, activityId: strin
 
 export function projectFeatureSheet(document: CharacterDocument, sources: FeatureSheetSources): FeatureSheetProjection {
   const warnings: string[] = [];
-  const proficiencyBonus = sources.class === undefined ? undefined : proficiencyBonusForLevel(totalCharacterLevel(document));
   const groups: FeatureSheetGroup[] = [
     { category: 'class', label: 'Class features', entries: [] },
     { category: 'species', label: 'Species traits', entries: [] },
@@ -68,6 +69,7 @@ export function projectFeatureSheet(document: CharacterDocument, sources: Featur
   ];
   const entries = new Map<string, FeatureSheetEntry>();
   const classProgression = document.classProgressions?.find((progression) => progression.class.sourcePath === sources.class?.source.sourcePath);
+  const resourceContext = sourceResourceMaximumContext(document, sources);
   const eligibleClassAdvancementIds = new Set((sources.class?.advancements ?? [])
     .filter((advancement) => classProgression !== undefined && advancement.level <= classProgression.targetLevel && (advancement.classRestriction === undefined || advancement.classRestriction === 'primary'))
     .map((advancement) => advancement.id));
@@ -88,7 +90,7 @@ export function projectFeatureSheet(document: CharacterDocument, sources: Featur
       return `${value.value} ${value.units}`;
     });
   };
-  const projectActivities = (activities: FoundryActivitySummary[] | undefined, sourcePath: string, category: FeatureSheetCategory, featureUses?: FoundryUsesSummary): { activities: FeatureSheetActivity[]; diagnostics: string[] } => {
+  const projectActivities = (activities: FoundryActivitySummary[] | undefined, sourcePath: string, category: FeatureSheetCategory): { activities: FeatureSheetActivity[]; diagnostics: string[] } => {
     const diagnostics: string[] = [];
     const projected = (activities ?? []).map((activity) => {
       const resolutions = (activity.damage ?? []).filter((part) => part.customFormula !== undefined).map((part) => resolveFeatureDamagePart({
@@ -108,10 +110,7 @@ export function projectFeatureSheet(document: CharacterDocument, sources: Featur
       return {
         ...activity,
         ...(resolvedDamage.length === 0 ? {} : { resolvedDamage }),
-        // Foundry sometimes puts the limited-use definition on the parent item
-        // rather than on the activity. Keep the activity and feature views
-        // pointed at the same authoritative mutable resource in that case.
-        resource: projectResource(document, activity.uses === undefined ? featureResourceKey(sourcePath) : featureActivityResourceKey(sourcePath, activity.id), activity.uses ?? featureUses, proficiencyBonus),
+        resource: activity.uses === undefined ? undefined : projectResource(document, featureActivityResourceKey(sourcePath, activity.id), activity.uses, resourceContext),
       };
     });
     return { activities: projected, diagnostics };
@@ -125,18 +124,18 @@ export function projectFeatureSheet(document: CharacterDocument, sources: Featur
       if (description !== undefined && existing.description.kind === 'missing') existing.description = available(description);
       else if (details.descriptionUnavailableReason !== undefined && existing.description.kind === 'missing') existing.description = missing(details.descriptionUnavailableReason);
       if (details.activities !== undefined && existing.activities.length === 0) {
-        const projected = projectActivities(details.activities, source.sourcePath, category, details.uses);
+        const projected = projectActivities(details.activities, source.sourcePath, category);
         existing.activities = projected.activities;
         existing.diagnostics.push(...projected.diagnostics);
       }
       return;
     }
-    const projected = projectActivities(details.activities, source.sourcePath, category, details.uses);
+    const projected = projectActivities(details.activities, source.sourcePath, category);
     const description = resolveFeatureDescription(category, details.description);
     const entry: FeatureSheetEntry = {
       key, name: source.name, category, ...(featureLevel === undefined ? {} : { level: featureLevel }), source: available(source), origins: [origin],
       description: description === undefined ? missing(details.descriptionUnavailableReason ?? 'Feature description is unavailable.') : available(description),
-      activities: projected.activities, resource: projectResource(document, featureResourceKey(source.sourcePath), details.uses, proficiencyBonus), diagnostics: [...(details.activityDiagnostics ?? []), ...projected.diagnostics],
+      activities: projected.activities, resource: projectResource(document, featureResourceKey(source.sourcePath), details.uses, resourceContext), diagnostics: [...(details.activityDiagnostics ?? []), ...projected.diagnostics],
     };
     entries.set(key, entry);
     groups.find((group) => group.category === category)!.entries.push(entry);
@@ -189,19 +188,32 @@ function scaleOwner(formula: string): string | undefined {
   return /^@scale\.([^\.\s]+)\./.exec(formula)?.[1];
 }
 
-function projectResource(document: CharacterDocument, key: string, uses: FoundryUsesSummary | undefined, proficiencyBonus: number | undefined): FeatureSheetResource | undefined {
-  if (uses === undefined || recoverableResetForUses(uses) === undefined) return undefined;
+function projectResource(document: CharacterDocument, key: string, uses: FoundryUsesSummary | undefined, context: ReturnType<typeof sourceResourceMaximumContext>): FeatureSheetResource | undefined {
+  if (uses?.maximum === undefined) return undefined;
   const resource = document.mutable?.resources.find((candidate) => candidate.key === key);
+  const resolved = resolveSourceResourceMaximum(uses.maximum, context);
+  if (resolved.value === 0) return undefined;
+  const sourceMaximum = resolved.value !== undefined && Number.isInteger(resolved.value) && resolved.value >= 0
+    ? available(resolved.value)
+    : missing<number | string>(resolved.diagnostic ?? 'Source resource maximum must be a non-negative integer.');
   const maximum = resource !== undefined
     ? available(resource.maximum)
-    : uses.maximum === undefined ? missing<number | string>('Feature resource maximum is unavailable.')
-      : uses.maximum === '@prof' && proficiencyBonus !== undefined ? available(proficiencyBonus) : available(uses.maximum);
+    : sourceMaximum;
+  const initialState = resource ?? (sourceMaximum.kind === 'available' && typeof sourceMaximum.value === 'number'
+    ? { key, current: sourceMaximum.value, maximum: sourceMaximum.value, reset: mutableResetForRecovery(uses.recovery) ?? 'none', ...(mutableRecoveryProfiles(uses).length === 0 ? {} : { recovery: mutableRecoveryProfiles(uses) }) }
+    : undefined);
   return {
     key,
-    current: resource === undefined ? missing('Current resource value is unavailable.') : available(resource.current),
+    current: initialState === undefined ? missing('Current resource value is unavailable.') : available(initialState.current),
     maximum,
-    reset: resource === undefined ? missing('Resource reset state is unavailable.') : available(resource.reset),
+    reset: recoverySummary(uses),
+    ...(initialState === undefined ? {} : { state: initialState }),
   };
+}
+
+function recoverySummary(uses: FoundryUsesSummary): SheetValue<string> {
+  if (uses.recovery.length === 0) return missing('Recovery period is not specified by the source.');
+  return available(uses.recovery.map(({ period }) => ({ sr: 'Short rest', shortRest: 'Short rest', lr: 'Long rest', longRest: 'Long rest', dawn: 'Dawn', recharge: 'Recharge' } as Record<string, string>)[period] ?? period.replace(/([A-Z])/g, ' $1').replace(/-/g, ' ').replace(/^./, (letter) => letter.toLocaleUpperCase())).join(', '));
 }
 
 function sourceKey(source: FoundrySourceReference): string { return `${source.sourcePath}:${source.pack}:${source.type}:${source.id}`; }

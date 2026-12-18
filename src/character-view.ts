@@ -23,7 +23,7 @@ import { applyShortRest } from './short-rest';
 import { applyLevelOne2024RestCompatibility, type LevelOne2024RestSource } from './rest-state-compatibility';
 import { ManageSpellsModal, referenceKey as spellReferenceKey } from './manage-spells-modal';
 import { ManageItemsModal } from './manage-items-modal';
-import { mutableRecoveryProfiles, mutableResetForPeriod, recoverableResetForUses } from './resource-period';
+import { mutableRecoveryProfiles, mutableResetForPeriod, mutableResetForRecovery } from './resource-period';
 import type { FoundryUsesSummary } from './foundry-activity-summary';
 import { renderRepeatedDropdownChoice } from './selection-controls';
 import { buildBackgroundAbilityConfiguration, createBackgroundAbilitySelection, type BackgroundAbilityConfiguration, type BackgroundAbilitySelection } from './background-ability-configuration';
@@ -40,7 +40,7 @@ import { getEligibleClassProficiencies } from './class-proficiency-eligibility';
 import { proficiencyBonusForLevel } from './proficiency-bonus';
 import { renderFoundryOverview } from './foundry-overview-renderer';
 import { isWeaponTrained, validateWeaponMasterySelections } from './weapon-training';
-import { resolveClassLevelMaximum, resolveFeatureScaleLookup } from './feature-damage-resolver';
+import { resolveSourceResourceMaximum, sourceResourceMaximumContext } from './source-resource-maximum';
 import { buildClassLevelCards, getFirstIncompleteClassLevel, renderClassLevelCards } from './class-level-cards';
 import { CharacterResetModal } from './character-reset-modal';
 import { applyCharacterLevelDraft } from './character-level-change';
@@ -852,7 +852,7 @@ export class CharacterView extends ItemView {
         const row = [...(sheet.spells?.cantrips ?? []), ...(sheet.spells?.levels.flatMap((level) => level.spells) ?? [])].find((candidate) => candidate.source.kind === 'available' && spellReferenceKey(candidate.source.value) === spellReferenceKey(source));
         this.toggleSpellPreparation(source, prepared, row?.preparationBlockedReason);
       },
-      onToggleFeatureResource: (key, spent) => this.toggleFeatureResource(key, spent),
+      onSetFeatureResourceCurrent: (key, current, initialState) => this.setFeatureResourceCurrent(key, current, initialState),
       onToggleInspiration: (active) => this.toggleInspiration(active),
       onAdjustHitPoints: () => this.openHitPointAdjustment(),
       onRest: this.document.mutable === undefined ? undefined : () => this.openRest(sheet, sources),
@@ -1011,7 +1011,7 @@ export class CharacterView extends ItemView {
       characterLevel: 1,
       spellSlots: getLevelOneClassProgression(classSummary).spellcasting?.spellSlots ?? [],
       ...(completeSources ? {
-        resources: collectFinalizationResources(document, classSummary, sources.species!, sources.background!, proficiencyBonus),
+        resources: collectFinalizationResources(document, classSummary, sources.species!, sources.background!),
         spellUses: collectFinalizationSpellUses(document, classSummary, sources.species!, 1, sources.background!, proficiencyBonus),
       } : {}),
       selectionSignature: restSelectionSignature(document),
@@ -1044,13 +1044,17 @@ export class CharacterView extends ItemView {
     });
   }
 
-  private toggleFeatureResource(key: string, spent: boolean): void {
+  private setFeatureResourceCurrent(key: string, current: number, initialState?: CharacterResource): void {
     this.queueUpdate((document) => {
       if (document.mutable === undefined) throw new Error('Mutable feature resource state is unavailable.');
-      const resource = document.mutable.resources.find((candidate) => candidate.key === key);
+      const stored = document.mutable.resources.find((candidate) => candidate.key === key);
+      const resource = stored ?? (initialState?.key === key ? initialState : undefined);
       if (resource === undefined) throw new Error(`Feature resource ${key} is unavailable.`);
-      const next = adjustMutableResourceCurrent(resource.current, resource.maximum, spent ? -1 : 1);
-      return withMutableState(document, { ...document.mutable, resources: document.mutable.resources.map((candidate) => candidate.key === key ? { ...candidate, current: next } : candidate) });
+      const next = adjustMutableResourceCurrent(resource.current, resource.maximum, current - resource.current);
+      const resources = stored === undefined
+        ? [...document.mutable.resources, { ...resource, current: next }]
+        : document.mutable.resources.map((candidate) => candidate.key === key ? { ...candidate, current: next } : candidate);
+      return withMutableState(document, { ...document.mutable, resources });
     });
   }
 
@@ -1392,7 +1396,7 @@ export class CharacterView extends ItemView {
         ],
         spellSlots: classProgression.spellcasting?.spellSlots ?? [],
         spellUses: collectFinalizationSpellUses(this.document, classSummary, species, progression.targetLevel, background, proficiencyBonus),
-        resources: collectFinalizationResources(this.document, classSummary, species, background, proficiencyBonus),
+        resources: collectFinalizationResources(this.document, classSummary, species, background),
       });
       const permanentPerLevelBonus = (getEligibleSpeciesFeatures(this.document, species).flatMap((feature) => feature.hitPointModifiers ?? [])).reduce((total, modifier) => total + modifier.perLevel, 0) + draconicHpPerLevel;
       if (mutable.hitPoints !== undefined) {
@@ -2286,27 +2290,20 @@ export async function resolveWeaponLabels(sourceIndex: SourceIndex, selectors: R
 function speciesSizeLabel(value: string): string { return ({ tiny: 'Tiny', sm: 'Small', med: 'Medium', lg: 'Large', huge: 'Huge', grg: 'Gargantuan' }[value] ?? value); }
 
 function hasEquipmentChoice(nodes: EquipmentPackageNode[]): boolean { return nodes.some((node) => node.type === 'OR' && (node.children?.length ?? 0) > 1 || node.children !== undefined && hasEquipmentChoice(node.children)); }
-export function collectFinalizationResources(document: CharacterDocument, classSummary: ClassSourceSummary, species: SpeciesSourceSummary, background: BackgroundSourceSummary, proficiencyBonus: number): CharacterResource[] {
+export function collectFinalizationResources(document: CharacterDocument, classSummary: ClassSourceSummary, species: SpeciesSourceSummary, background: BackgroundSourceSummary, _proficiencyBonus?: number): CharacterResource[] {
   const resources = new Map<string, CharacterResource>();
-  const classLevel = document.classProgressions?.find((progression) => progression.class.sourcePath === classSummary.source.sourcePath)?.targetLevel ?? 0;
-  const classScales = getEligibleClassScales(document, classSummary);
-  const add = (key: string, uses: FoundryUsesSummary | undefined, classResource = false): void => {
-    const reset = recoverableResetForUses(uses);
-    if (reset === undefined) return;
-    const scaleValue = classResource && typeof uses?.maximum === 'string' && uses.maximum.startsWith('@scale.')
-      ? resolveFeatureScaleLookup(uses.maximum, { classIdentifier: classSummary.source.identifier, targetLevel: classLevel, scales: classScales }).value
-      : undefined;
-    const maximum = typeof uses?.maximum === 'number'
-      ? uses.maximum
-      : typeof uses?.maximum === 'string' && /^\d+$/.test(uses.maximum) ? Number(uses.maximum)
-        : uses?.maximum === '@prof' ? proficiencyBonus
-          : scaleValue?.type === 'number' ? scaleValue.value : classResource ? resolveClassLevelMaximum(uses?.maximum, classSummary.source.identifier, classLevel) : undefined;
+  const context = sourceResourceMaximumContext(document, { class: classSummary, species, background });
+  const add = (key: string, uses: FoundryUsesSummary | undefined): void => {
+    if (uses?.maximum === undefined) return;
+    const maximum = resolveSourceResourceMaximum(uses.maximum, context).value;
     if (maximum === undefined || !Number.isInteger(maximum) || maximum < 0) return;
+    if (maximum === 0) return;
+    const reset = mutableResetForRecovery(uses.recovery) ?? 'none';
     const recovery = mutableRecoveryProfiles(uses);
     resources.set(key, { key, current: maximum, maximum, reset, ...(recovery.length === 0 ? {} : { recovery }) });
   };
   for (const feature of getEligibleClassFeatures(document, classSummary)) {
-    collectFeatureResource(feature.source.sourcePath, feature.uses, feature.activities, (key, uses) => add(key, uses, true));
+    collectFeatureResource(feature.source.sourcePath, feature.uses, feature.activities, add);
   }
   for (const feature of getEligibleSpeciesFeatures(document, species)) collectFeatureResource(feature.source.sourcePath, feature.uses, feature.activities, add);
   for (const feature of background.features ?? []) collectFeatureResource(feature.source.sourcePath, feature.uses, feature.activities, add);

@@ -4,6 +4,7 @@ import type { InventorySheetProjection, InventorySheetRow } from './inventory-sh
 import type { SpellSheetRow } from './spell-sheet-model';
 import type { FoundrySourceReference } from './foundry-source-catalog';
 import { CURRENCY_DENOMINATIONS } from './currency-transaction';
+import type { CharacterResource } from './mutable-character-state';
 
 export interface CharacterSheetCharacterOption { filePath: string; name: string; }
 
@@ -21,6 +22,8 @@ export interface CharacterSheetRenderOptions {
   onToggleSpellUse?(key: string, spent: boolean): void;
   onManageSpells?(): void;
   onToggleSpellPreparation?(source: FoundrySourceReference, prepared: boolean): void;
+  onSetFeatureResourceCurrent?(key: string, current: number, initialState?: CharacterResource): void;
+  /** Kept for callers compiled against the prior checkbox callback. */
   onToggleFeatureResource?(key: string, spent: boolean): void;
   onToggleInspiration?(active: boolean): void;
   onAdjustHitPoints?(): void;
@@ -36,7 +39,7 @@ export function renderCharacterSheet(root: HTMLElement, sheet: CharacterSheetPro
   else if (options.selectedSection === 'inventory') renderInventory(body, sheet.inventory, options.onToggleEquipment, options.onManageCurrency, options.onManageItems);
   else if (options.selectedSection === 'spells') renderSpells(body, sheet.spells, options.onToggleSpellSlot, options.onToggleSpellUse, options.onManageSpells, options.onToggleSpellPreparation);
   else if (options.selectedSection === 'features-and-traits') renderFeatures(body, sheet.features);
-  else if (options.selectedSection === 'actions') renderActions(body, sheet.actions, options.onToggleFeatureResource);
+  else if (options.selectedSection === 'actions') renderActions(body, sheet.actions, options.onSetFeatureResourceCurrent);
   else renderBackground(body, sheet.backgroundDetails);
 }
 
@@ -425,7 +428,7 @@ function renderFeatures(root: HTMLElement, features: CharacterSheetProjection['f
   renderWarnings(section, features.warnings);
 }
 
-function renderActions(root: HTMLElement, actions: CharacterSheetProjection['actions'], onToggleResource?: (key: string, spent: boolean) => void): void {
+function renderActions(root: HTMLElement, actions: CharacterSheetProjection['actions'], onSetResourceCurrent?: (key: string, current: number, initialState?: CharacterResource) => void): void {
   const section = createSection(root, 'Actions');
   if (actions === undefined) { renderMissing(section, 'Actions', 'Action sources are unavailable.'); return; }
   for (const group of actions.groups) {
@@ -458,9 +461,25 @@ function renderActions(root: HTMLElement, actions: CharacterSheetProjection['act
       if (entry.description !== undefined) row.createDiv({ text: entry.description, cls: 'guided-character-sheet__action-description' });
       if (entry.resource !== undefined) {
         const resourceDetails = row.createDiv({ cls: 'guided-character-sheet__action-usage' });
-        if (entry.resource.current.kind === 'available' && entry.resource.maximum.kind === 'available' && typeof entry.resource.maximum.value === 'number') {
-          for (let index = 0; index < entry.resource.maximum.value; index += 1) renderUsageCheckbox(resourceDetails, `${name} use ${index + 1}`, index < entry.resource.maximum.value - entry.resource.current.value, entry.resource.current, onToggleResource === undefined || entry.resourceKey === undefined ? undefined : (spent) => onToggleResource(entry.resourceKey!, spent));
+        const current = entry.resource.current.kind === 'available' ? entry.resource.current.value : undefined;
+        const maximum = entry.resource.maximum.kind === 'available' && typeof entry.resource.maximum.value === 'number' ? entry.resource.maximum.value : undefined;
+        if (current !== undefined && maximum !== undefined) {
+          const label = resourceDetails.createEl('label', { cls: 'guided-character-sheet__resource-counter' });
+          label.createSpan({ text: 'Remaining' });
+          const input = label.createEl('input', { attr: { type: 'number', min: '0', max: String(maximum), step: '1', inputmode: 'numeric', 'aria-label': `${name} remaining resource` } });
+          input.value = String(current);
+          input.disabled = onSetResourceCurrent === undefined || entry.resourceKey === undefined;
+          input.addEventListener('change', () => {
+            const value = Number(input.value);
+            if (Number.isInteger(value) && value >= 0 && value <= maximum) onSetResourceCurrent?.(entry.resourceKey!, value, entry.resourceState);
+            else input.value = String(current);
+          });
+          resourceDetails.createSpan({ text: `/ ${maximum}` });
+        } else {
+          const reason = entry.resource.current.kind === 'missing' ? entry.resource.current.reason : entry.resource.maximum.kind === 'missing' ? entry.resource.maximum.reason : 'Resource values are unavailable.';
+          resourceDetails.createSpan({ text: `Resource unavailable: ${reason}`, cls: 'guided-character-sheet__warning' });
         }
+        if (entry.resource.reset.kind === 'available' && entry.resource.reset.value.length > 0) resourceDetails.createSpan({ text: entry.resource.reset.value, cls: 'guided-character-sheet__sheet-subtitle' });
       }
       for (const diagnostic of entry.diagnostics) row.createDiv({ text: diagnostic, cls: 'guided-character-sheet__warning' });
     }

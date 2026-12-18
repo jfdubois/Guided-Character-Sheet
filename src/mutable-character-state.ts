@@ -149,8 +149,9 @@ function hasDuplicateSpellSlots(slots: CharacterSpellSlot[]): boolean {
 function isCharacterSpellUse(value: unknown): value is CharacterSpellUse { return isRecord(value) && typeof value.key === 'string' && value.key.length > 0 && isNonNegativeInteger(value.current) && isNonNegativeInteger(value.maximum) && value.current <= value.maximum && (value.reset === 'none' || value.reset === 'short-rest' || value.reset === 'long-rest') && isOptionalRecoveryProfiles(value.recovery); }
 function isOptionalRecoveryProfiles(value: unknown): value is MutableRecoveryProfile[] | undefined {
   return value === undefined || Array.isArray(value) && value.every((profile) => isRecord(profile)
-    && (profile.period === 'short-rest' || profile.period === 'long-rest')
-    && (profile.type === 'recover-all' && profile.formula === undefined || profile.type === 'formula' && typeof profile.formula === 'string' && profile.formula.trim() === profile.formula && profile.formula.length > 0));
+    && typeof profile.period === 'string' && profile.period.trim().length > 0
+    && typeof profile.type === 'string' && profile.type.trim().length > 0
+    && (profile.formula === undefined || typeof profile.formula === 'string' && profile.formula.trim() === profile.formula));
 }
 function isNonNegativeInteger(value: unknown): value is number { return typeof value === 'number' && Number.isInteger(value) && value >= 0; }
 function isValidHitPoints(value: MutableHitPoints): boolean { return isNonNegativeInteger(value.current) && isNonNegativeInteger(value.maximum) && value.maximum >= 1 && (value.maximumOverride === undefined || isNonNegativeInteger(value.maximumOverride)) && value.current <= effectiveHitPointMaximum(value) && (value.temporary === undefined || isNonNegativeInteger(value.temporary)); }
