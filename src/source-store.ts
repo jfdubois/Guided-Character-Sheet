@@ -2,6 +2,8 @@ import type { SourceSnapshot, SourceTreeEntry } from './source-tree';
 import { isAllowedSourcePath, rawSourceUrl, SOURCE_PREFIX, validateSourceTreeRequest, type SourceTreeRequest } from './source-tree';
 import { compareSources, type ComparisonResult, type SourceManifestEntry } from './source-comparison';
 import type { FileSystemAdapter, ListedFiles } from 'obsidian';
+import { OFFICIAL_METADATA_PATHS } from './source-tree';
+import { parseOfficialMetadata, type OfficialMetadata } from './source-metadata';
 
 export interface SourceManifest {
   owner: string;
@@ -11,7 +13,10 @@ export interface SourceManifest {
   fetchedAt: string;
   snapshot: SourceSnapshot;
   files: Record<string, SourceManifestEntry>;
+  metadata?: OfficialMetadata;
 }
+
+export type SourceSnapshotState = 'metadata-complete' | 'legacy-pack-only';
 
 export interface SourceStoreAdapter {
   mkdir(path: string): Promise<void>;
@@ -97,6 +102,14 @@ export class SourceStore {
     return validateManifest(value, request).snapshot;
   }
 
+  async readSnapshotState(request: SourceTreeRequest): Promise<{ state: SourceSnapshotState; snapshot: SourceSnapshot }> {
+    validateSourceTreeRequest(request);
+    const path = `${this.pluginBase}/${manifestName}`;
+    if (!(await this.adapter.exists(path))) throw new Error('Source snapshot is unavailable. Download the Foundry sources first.');
+    const manifest = validateManifest(JSON.parse(await this.adapter.read(path)), request);
+    return { state: manifest.metadata === undefined ? 'legacy-pack-only' : 'metadata-complete', snapshot: manifest.snapshot };
+  }
+
   async download(request: SourceTreeRequest, entries: SourceTreeEntry[], snapshot: SourceSnapshot, fetchBytes: FetchSourceBytes, options: SourceDownloadOptions = {}): Promise<SourceManifest> {
     validateSourceTreeRequest(request);
     validateSnapshot(snapshot, request);
@@ -126,7 +139,27 @@ export class SourceStore {
     });
     const stageBase = `${this.pluginBase}/.stage-${Date.now()}-${stageSequence++}`;
     const manifestPath = `${this.pluginBase}/${manifestName}`;
-    const manifest: SourceManifest = { ...request, fetchedAt: new Date().toISOString(), snapshot, files };
+    const downloadedByPath = new Map(downloaded.map((item) => [item.entry.path, item]));
+    let metadata: OfficialMetadata | undefined;
+    if (options.verifyGitBlobs) {
+      const content = (path: string): string => {
+        const item = downloadedByPath.get(path);
+        if (item === undefined) throw new Error(`Missing official source metadata: ${path}`);
+        return new TextDecoder('utf-8', { fatal: true }).decode(item.bytes);
+      };
+      const license = downloadedByPath.get('LICENSE.txt');
+      if (license === undefined) throw new Error('Missing official source metadata: LICENSE.txt');
+      metadata = parseOfficialMetadata({
+        systemJson: content('system.json'),
+        localizationJson: content('lang/en.json'),
+        configSource: content('module/config.mjs'),
+        licenseText: content('LICENSE.txt'),
+        licenseSha256: license.localSha256,
+        sourceCommit: snapshot.commit,
+      });
+      if (metadata.provenance.systemVersion !== snapshot.systemVersion) throw new Error('Source metadata version does not match the selected snapshot.');
+    }
+    const manifest: SourceManifest = { ...request, fetchedAt: new Date().toISOString(), snapshot, files, ...(metadata === undefined ? {} : { metadata }) };
     const snapshots = new Map<string, ArrayBuffer | undefined>();
     const oldManifest = await this.adapter.exists(manifestPath) ? await this.adapter.read(manifestPath) : undefined;
     try {
@@ -214,8 +247,9 @@ function validateManifest(value: unknown, request: SourceTreeRequest): SourceMan
   const manifest = value as Partial<SourceManifest>;
   const metadataKeys = Object.keys(value);
   const requiredMetadata = ['owner', 'repo', 'branch', 'prefix', 'fetchedAt', 'snapshot', 'files'];
+  const hasOfficialMetadata = Object.prototype.hasOwnProperty.call(value, 'metadata');
   const isDevelopmentLegacyManifest = metadataKeys.length === 8 && metadataKeys.includes('characterFolder') && typeof (value as Record<string, unknown>).characterFolder === 'string';
-  if ((!isDevelopmentLegacyManifest && metadataKeys.length !== 7) || !requiredMetadata.every((key) => metadataKeys.includes(key)) || typeof manifest.owner !== 'string' || typeof manifest.repo !== 'string' || typeof manifest.branch !== 'string' || typeof manifest.prefix !== 'string' || typeof manifest.fetchedAt !== 'string' || manifest.owner !== request.owner || manifest.repo !== request.repo || manifest.branch !== request.branch || manifest.prefix !== SOURCE_PREFIX || manifest.prefix !== request.prefix || Number.isNaN(Date.parse(manifest.fetchedAt)) || new Date(manifest.fetchedAt).toISOString() !== manifest.fetchedAt) throw new Error('Invalid source manifest');
+  if ((!isDevelopmentLegacyManifest && metadataKeys.length !== (hasOfficialMetadata ? 8 : 7)) || !requiredMetadata.every((key) => metadataKeys.includes(key)) || typeof manifest.owner !== 'string' || typeof manifest.repo !== 'string' || typeof manifest.branch !== 'string' || typeof manifest.prefix !== 'string' || typeof manifest.fetchedAt !== 'string' || manifest.owner !== request.owner || manifest.repo !== request.repo || manifest.branch !== request.branch || manifest.prefix !== SOURCE_PREFIX || manifest.prefix !== request.prefix || Number.isNaN(Date.parse(manifest.fetchedAt)) || new Date(manifest.fetchedAt).toISOString() !== manifest.fetchedAt) throw new Error('Invalid source manifest');
   validateSnapshot(manifest.snapshot, request);
   for (const [path, entry] of Object.entries(value.files)) {
     if (!isAllowedSourcePath(path) || !entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('Invalid source manifest');
@@ -223,7 +257,19 @@ function validateManifest(value: unknown, request: SourceTreeRequest): SourceMan
     const entryKeys = Object.keys(entry);
     if (entryKeys.length !== 2 || !entryKeys.includes('remoteSha') || !entryKeys.includes('localSha256') || typeof remoteSha !== 'string' || typeof localSha256 !== 'string' || !/^[0-9a-f]{40}$/i.test(remoteSha) || !/^[0-9a-f]{64}$/i.test(localSha256)) throw new Error('Invalid source manifest');
   }
+  const filePaths = Object.keys(value.files);
+  if (hasOfficialMetadata) {
+    if (filePaths.some((path) => !isAllowedSourcePath(path)) || OFFICIAL_METADATA_PATHS.some((path) => !Object.prototype.hasOwnProperty.call(value.files, path)) || !isRecord(manifest.metadata)) throw new Error('Invalid source manifest metadata');
+    const metadata = manifest.metadata as OfficialMetadata;
+    if (metadata.provenance?.commit !== manifest.snapshot.commit || metadata.provenance?.systemVersion !== manifest.snapshot.systemVersion || metadata.license?.sha256 !== manifest.files?.['LICENSE.txt']?.localSha256 || metadata.system?.id !== 'dnd5e' || metadata.system?.version !== manifest.snapshot.systemVersion || typeof metadata.license?.text !== 'string' || !isRecord(metadata.localization) || !isRecord(metadata.config)) throw new Error('Invalid source manifest metadata');
+  } else if (filePaths.some((path) => !path.startsWith(SOURCE_PREFIX)) || filePaths.length === 0) {
+    throw new Error('Invalid legacy source manifest');
+  }
   return value as SourceManifest;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function validateSnapshot(snapshot: unknown, request: SourceTreeRequest): asserts snapshot is SourceSnapshot {
