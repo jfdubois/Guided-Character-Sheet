@@ -1,5 +1,5 @@
 import { FileSystemAdapter, Notice, Plugin, normalizePath, requestUrl } from 'obsidian';
-import { fetchPinnedSourceBundle, fetchSourceTree, pinnedSourceUrl, type SourceTreeRequest } from './source-tree';
+import { fetchPinnedSourceBundle, fetchSourceTree, pinnedSourceUrl, type SourceSnapshot, type SourceTreeEntry, type SourceTreeRequest } from './source-tree';
 import { SourceStore, createFileSystemAdapter } from './source-store';
 import { GuidedCharacterSheetSettingTab, type SettingsActions } from './settings';
 import { DEFAULT_SETTINGS, formatComparisonNotice, validateSettings, type GuidedCharacterSheetSettings } from './settings-model';
@@ -8,6 +8,37 @@ import { resolvePluginDirectory } from './plugin-path';
 import { CharacterView, CHARACTER_VIEW_TYPE } from './character-view';
 import { createSourceIndex, createSourceReader, type SourceIndex, type SourceReader } from './character-sources';
 import { CharacterStore } from './character-store';
+
+export interface SourceRefreshDependencies {
+  request: SourceTreeRequest;
+  operations: OperationMutex;
+  store: Pick<SourceStore, 'readSnapshotState' | 'download'>;
+  requestJson: (url: string) => Promise<unknown>;
+  fetchText: (url: string) => Promise<string>;
+  fetchBytes: (entry: SourceTreeEntry, snapshot: SourceSnapshot) => Promise<ArrayBuffer>;
+  notify: (message: string) => void;
+  onProgress?: (completed: number, total: number) => void;
+}
+
+export function refreshSourceSnapshot(dependencies: SourceRefreshDependencies): Promise<void> {
+  return dependencies.operations.run(async () => {
+    try {
+      const existing = await dependencies.store.readSnapshotState(dependencies.request);
+      if (existing.state === 'legacy-pack-only') dependencies.notify('Legacy source snapshot found; downloading metadata to repair it.');
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes('Source snapshot is unavailable')) throw error;
+    }
+    const { snapshot, entries } = await fetchPinnedSourceBundle(dependencies.request, dependencies.requestJson, dependencies.fetchText);
+    await dependencies.store.download(
+      dependencies.request,
+      entries,
+      snapshot,
+      (entry) => dependencies.fetchBytes(entry, snapshot),
+      { verifyGitBlobs: true, onProgress: dependencies.onProgress },
+    );
+    dependencies.notify(`Downloaded ${entries.length} source files.`);
+  });
+}
 
 export default class GuidedCharacterSheetPlugin extends Plugin implements SettingsActions {
   settings!: GuidedCharacterSheetSettings;
@@ -69,7 +100,25 @@ export default class GuidedCharacterSheetPlugin extends Plugin implements Settin
   }
 
 
-  async downloadSources(): Promise<void> { return this.operations.run(() => this.run('Download sources', async () => { const request = this.request(); const { snapshot, entries } = await fetchPinnedSourceBundle(request, async (url) => (await requestUrl({ url })).json, async (url) => (await requestUrl({ url })).text); const notice = new Notice(`Downloading sources: 0/${entries.length}`, 0); try { await this.store.download(request, entries, snapshot, async (entry) => (await requestUrl({ url: pinnedSourceUrl(request, snapshot.commit, entry) })).arrayBuffer, { verifyGitBlobs: true, onProgress: (completed, total) => notice.setMessage(`Downloading sources: ${completed}/${total}`) }); new Notice(`Downloaded ${entries.length} source files.`); } finally { notice.hide(); } })); }
+  async downloadSources(): Promise<void> { return this.run('Download sources', async () => {
+    const request = this.request();
+    let notice: Notice | undefined;
+    try {
+      await refreshSourceSnapshot({
+        request,
+        operations: this.operations,
+        store: this.store,
+        requestJson: async (url) => (await requestUrl({ url })).json,
+        fetchText: async (url) => (await requestUrl({ url })).text,
+        fetchBytes: async (entry, snapshot) => (await requestUrl({ url: pinnedSourceUrl(request, snapshot.commit, entry) })).arrayBuffer,
+        notify: (message) => new Notice(message),
+        onProgress: (completed, total) => {
+          if (notice === undefined) notice = new Notice(`Downloading sources: ${completed}/${total}`, 0);
+          else notice.setMessage(`Downloading sources: ${completed}/${total}`);
+        },
+      });
+    } finally { notice?.hide(); }
+  }); }
   async compareWithOnline(): Promise<void> { return this.operations.run(() => this.run('Compare with online', async () => { const request = this.request(); const entries = await fetchSourceTree(request, async (url) => (await requestUrl({ url })).json); new Notice(formatComparisonNotice(await this.store.compare(request, entries))); })); }
   private request(): SourceTreeRequest { return { owner: this.settings.owner, repo: this.settings.repo, branch: this.settings.branch, prefix: 'packs/_source/' }; }
   private async run(name: string, action: () => Promise<void>): Promise<void> { try { await action(); } catch (error) { new Notice(`${name} failed: ${error instanceof Error ? error.message : String(error)}`); } }
