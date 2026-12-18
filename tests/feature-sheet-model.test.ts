@@ -127,7 +127,7 @@ describe('feature sheet projection', () => {
     const entry = result.groups[0].entries.find((row) => row.name === 'Second Wind')!;
     expect(entry.description).toEqual({ kind: 'available', value: 'Recover quickly.' });
     expect(entry.activities[0]?.name).toBe('Recover');
-    expect(entry.activities[0]?.resource).toMatchObject({ key: `feature:${sourcePath}:activity:recover`, current: { kind: 'available', value: 0 }, maximum: { kind: 'available', value: 1 }, reset: { kind: 'available', value: 'long-rest' } });
+    expect(entry.activities[0]?.resource).toMatchObject({ key: `feature:${sourcePath}:activity:recover`, current: { kind: 'available', value: 0 }, maximum: { kind: 'available', value: 1 }, reset: { kind: 'available', value: 'Long rest' } });
     expect(entry.resource).toMatchObject({ key: featureResourceKey(sourcePath), current: { kind: 'available', value: 1 }, maximum: { kind: 'available', value: 2 } });
     const legacy = projectFeatureSheet({ ...document, mutable: { ...document.mutable, resources: [{ key: 'Second Wind', current: 1, maximum: 2, reset: 'short-rest' }] } }, data);
     expect(legacy.groups[0].entries.find((row) => row.name === 'Second Wind')?.resource?.current.kind).toBe('missing');
@@ -230,7 +230,7 @@ describe('feature sheet projection', () => {
     expect(entry?.resource?.maximum).toEqual({ kind: 'available', value: 2 });
   });
 
-  it('ignores a stale saved activity resource when source recovery is empty', () => {
+  it('treats an activity with no recovery as at will despite stale saved state', () => {
     const data = sources();
     const sourcePath = 'packs/features/sneak-attack.yml';
     data.class.features = [{ advancementId: 'sneak-attack', level: 1, source: ref(sourcePath, 'Sneak Attack'), activities: [{ id: 'attack', type: 'damage', consumption: [], uses: { maximum: '1', recovery: [] } }] }];
@@ -253,7 +253,7 @@ describe('feature sheet projection', () => {
 
     const entry = projectFeatureSheet(base, data).groups[0].entries[0];
 
-    expect(entry?.resource?.maximum).toEqual({ kind: 'available', value: '@scale.fighter.second-wind' });
+    expect(entry?.resource?.maximum).toEqual({ kind: 'missing', reason: 'Unsupported or unresolved resource maximum @scale.fighter.second-wind.' });
   });
 
   it('projects resolved damage for an activity using its owning class and progression level', () => {

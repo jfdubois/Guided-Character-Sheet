@@ -191,7 +191,7 @@ describe('pinned Foundry source adapter', () => {
       abilityResults,
       proficiencyBonus: { kind: 'available', value: 2 },
       weaponTraining: [],
-      featureActivities: breath?.activities.map((activity) => ({ sourceName: breath.name, activity })) ?? [],
+      featureActivities: breath?.activities.map((activity) => ({ sourceName: breath.name, activity, parentResource: breath.resource })) ?? [],
     });
     const breathActions = actions.groups.flatMap((group) => group.entries).filter((entry) => entry.name.startsWith('Breath Weapon'));
     expect(breathActions).toHaveLength(2);
@@ -205,7 +205,7 @@ describe('pinned Foundry source adapter', () => {
         damage: '1d10 fire',
         target: expect.objectContaining({ template: { type: 'cone', size: '15', units: 'ft' } }),
         resourceKey: `feature:${breathSource.source.sourcePath}`,
-        resource: { current: { kind: 'available', value: 2 }, maximum: { kind: 'available', value: 2 }, reset: { kind: 'available', value: 'long-rest' } },
+        resource: { current: { kind: 'available', value: 2 }, maximum: { kind: 'available', value: 2 }, reset: { kind: 'available', value: 'Long rest' } },
       }),
       expect.objectContaining({
         name: 'Breath Weapon (Line)',
@@ -216,7 +216,7 @@ describe('pinned Foundry source adapter', () => {
         damage: '1d10 fire',
         target: expect.objectContaining({ template: { type: 'line', size: '30', width: '5', units: 'ft' } }),
         resourceKey: `feature:${breathSource.source.sourcePath}`,
-        resource: { current: { kind: 'available', value: 2 }, maximum: { kind: 'available', value: 2 }, reset: { kind: 'available', value: 'long-rest' } },
+        resource: { current: { kind: 'available', value: 2 }, maximum: { kind: 'available', value: 2 }, reset: { kind: 'available', value: 'Long rest' } },
       }),
     ]));
     expect(actions.groups.find((group) => group.key === 'limited-use')?.entries.map((entry) => entry.name)).toEqual(expect.arrayContaining(['Breath Weapon (Cone)', 'Breath Weapon (Line)']));

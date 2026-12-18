@@ -88,6 +88,8 @@ describe('granted feat configuration', () => {
     expect(validateGrantedFeatConfiguration(restoreGrantedFeatConfiguration(configuration, { ...saved, spellChoices: [{ ...saved.spellChoices[0]!, advancementId: 'stale' }] }))).toEqual(expect.arrayContaining([expect.stringContaining('advancement') ]));
     expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [] })).toEqual({ kind: 'none' });
     expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...magicInitiate.advancements[0]!, type: 'Trait' }] })).toMatchObject({ kind: 'unsupported' });
+    expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...magicInitiate.advancements[0]!, raw: { type: 'ItemChoice', configuration: { type: 'feat', choices: 1 } } }] })).toMatchObject({ kind: 'unsupported', reason: expect.stringContaining('spell choice') });
+    expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...magicInitiate.advancements[0]!, type: 'Trait', raw: { type: 'Trait', configuration: { grants: ['advantage'] } } }] })).toMatchObject({ kind: 'unsupported', reason: expect.stringContaining('ItemChoice') });
     expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...magicInitiate.advancements[0]!, title: 'Two Cantrips', raw: { type: 'ItemChoice', configuration: { type: 'spell' } } }] })).toMatchObject({ kind: 'unsupported', reason: expect.stringContaining('choice count') });
     expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...magicInitiate.advancements[0]!, dependencies: [dependency('missing', 0, [])] }] })).toMatchObject({ kind: 'unsupported', reason: expect.stringContaining('metadata') });
     const missingLists = dependency('missing-lists', 0, ['cleric']);

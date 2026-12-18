@@ -2,11 +2,12 @@ import type { Ability, AbilityScoreResults } from './ability-scores';
 import type { CharacterDocument } from './character-model';
 import type { ClassProgressionSelection } from './class-configuration';
 import { getLevelOneDerivedSpellChoices } from './class-configuration';
-import type { BackgroundSourceSummary, ClassSourceSummary, SpeciesSourceSummary } from './character-sources';
+import type { BackgroundSourceSummary, ClassAdvancementSummary, ClassSourceSummary, SpeciesSourceSummary } from './character-sources';
 import type { FoundrySourceReference, FoundrySpellSummary } from './foundry-source-catalog';
 import { projectClassLevelProgression } from './class-level-progression';
 import type { SheetValue } from './character-sheet-model';
 import { isRecord } from './foundry-utils';
+import { isClassEntitlementEligible } from './class-feature-eligibility';
 import { buildGrantedFeatConfiguration, restoreGrantedFeatConfiguration, validateGrantedFeatConfiguration, type GrantedFeatChoiceConfiguration } from './granted-feat-configuration';
 import type { MutableSpellOwnership } from './mutable-character-state';
 import type { PassiveEffectContribution } from './passive-effects';
@@ -43,6 +44,16 @@ export interface SpellSheetFreeUse {
   maximum: number;
   current: SheetValue<number>;
   recoveryPeriod?: string;
+}
+
+/** Spell items granted directly by eligible class ItemGrant advancements. */
+export function collectClassGrantedSpellEntries(classSummary: ClassSourceSummary | undefined, progression: ClassProgressionSelection | undefined, targetLevel: number): Array<{ reference: FoundrySourceReference; advancement: ClassAdvancementSummary }> {
+  if (classSummary === undefined || progression === undefined) return [];
+  return classSummary.advancements.flatMap((advancement) => advancement.type === 'ItemGrant'
+    && advancement.level <= targetLevel
+    && isClassEntitlementEligible(progression, advancement)
+    ? advancement.dependencies.flatMap((dependency) => dependency.source?.type === 'spell' ? [{ reference: dependency.source, advancement }] : [])
+    : []);
 }
 
 export interface SpellSheetProjection {
@@ -166,6 +177,15 @@ function collectSelected(document: CharacterDocument, input: SpellSheetProjectio
     }
   }
   const targetLevel = input.progression?.targetLevel ?? document.classProgressions?.[0]?.targetLevel ?? 0;
+  const classProgression = input.progression ?? document.classProgressions?.find((entry) => entry.class.sourcePath === input.class?.source.sourcePath);
+  for (const { reference, advancement } of collectClassGrantedSpellEntries(input.class, classProgression, targetLevel)) {
+    const configuration = isRecord(advancement.raw.configuration) ? advancement.raw.configuration : undefined;
+    const spell = configuration && isRecord(configuration.spell) ? configuration.spell : undefined;
+    const uses = spell && isRecord(spell.uses) ? spell.uses : undefined;
+    const preparation = spell?.prepared === 2 ? 'always' : undefined;
+    const grant = explicitGrantDetails(advancement.raw, input.proficiencyBonus?.kind === 'available' ? input.proficiencyBonus.value : undefined);
+    values.push({ reference, ownership: 'class-granted', ...(grant === undefined ? {} : { grantMaximum: grant.maximum, ...(grant.period === undefined ? {} : { grantRecoveryPeriod: grant.period }) }), ...(preparation === undefined ? {} : { grantPreparation: preparation }), ...(typeof uses?.requireSlot === 'boolean' ? { grantRequireSlot: uses.requireSlot } : {}) });
+  }
   for (const choice of document.speciesConfiguration?.spellChoices ?? []) if (choice.kind === 'spell') for (const reference of choice.selected) {
     const advancement = input.species?.advancements.find((candidate) => candidate.id === choice.advancementId);
     if (input.species !== undefined && (advancement === undefined || advancement.level > targetLevel)) continue;

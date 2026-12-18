@@ -626,4 +626,11 @@ describe('character model', () => {
       expect(() => withClassProgression(document, progression)).toThrow('Invalid class progression');
     }
   });
+
+  it('accepts 2014 known-spell progression choices scoped to the highest castable level', () => {
+    const document = withOrigin(withRuleset(createCharacterDocument('Ayla', snapshot), '2014'), { sourcePath: 'packs/_source/races/human.yml', identifier: 'human', id: 'human-id' });
+    const spell = { sourcePath: 'packs/_source/spells/1st-level/charm-person.yml', pack: 'dnd5e.spells', type: 'spell', id: 'charm-person', name: 'Charm Person' };
+    const updated = withClassProgression(document, { class: { sourcePath: 'packs/_source/classes/sorcerer.yml', identifier: 'sorcerer', id: 'sorcerer-id' }, targetLevel: 2, selections: [{ advancementId: 'derived:sorcerer:known-spells', kind: 'spell', selectionRole: 'known-spells', selected: [spell], count: 3, level: -1, maxLevel: 1, spellLists: ['sorcerer'] }] });
+    expect(updated.classProgressions?.[0]).toMatchObject({ targetLevel: 2, selections: [{ advancementId: 'derived:sorcerer:known-spells', level: -1, maxLevel: 1 }] });
+  });
 });

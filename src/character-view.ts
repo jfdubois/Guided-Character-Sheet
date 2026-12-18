@@ -23,8 +23,7 @@ import { applyShortRest } from './short-rest';
 import { applyLevelOne2024RestCompatibility, type LevelOne2024RestSource } from './rest-state-compatibility';
 import { ManageSpellsModal, referenceKey as spellReferenceKey } from './manage-spells-modal';
 import { ManageItemsModal } from './manage-items-modal';
-import { mutableRecoveryProfiles, mutableResetForPeriod, mutableResetForRecovery } from './resource-period';
-import type { FoundryUsesSummary } from './foundry-activity-summary';
+import { mutableResetForPeriod } from './resource-period';
 import { renderRepeatedDropdownChoice } from './selection-controls';
 import { buildBackgroundAbilityConfiguration, createBackgroundAbilitySelection, type BackgroundAbilityConfiguration, type BackgroundAbilitySelection } from './background-ability-configuration';
 import { buildGrantedFeatConfiguration, getAvailableGrantedFeatSpellChoices, restoreGrantedFeatConfiguration, setGrantedFeatSpellChoice, setGrantedFeatSpellcastingAbility, toGrantedFeatSelection, validateGrantedFeatConfiguration, type GrantedFeatChoiceConfiguration, type GrantedFeatConfiguration, type GrantedFeatSelection } from './granted-feat-configuration';
@@ -40,10 +39,11 @@ import { getEligibleClassProficiencies } from './class-proficiency-eligibility';
 import { proficiencyBonusForLevel } from './proficiency-bonus';
 import { renderFoundryOverview } from './foundry-overview-renderer';
 import { isWeaponTrained, validateWeaponMasterySelections } from './weapon-training';
-import { resolveSourceResourceMaximum, sourceResourceMaximumContext } from './source-resource-maximum';
+import { projectLevelResources } from './character-level-resources';
 import { buildClassLevelCards, getFirstIncompleteClassLevel, renderClassLevelCards } from './class-level-cards';
 import { CharacterResetModal } from './character-reset-modal';
 import { applyCharacterLevelDraft } from './character-level-change';
+import { collectClassGrantedSpellEntries } from './spell-sheet-model';
 
 export const CHARACTER_VIEW_TYPE = 'guided-character-sheet';
 type RestCompatibilityContext = LevelOne2024RestSource & { selectionSignature: string };
@@ -123,8 +123,11 @@ export function getSelectedBackgroundLanguageValues(options: FoundryLanguageOpti
 export interface BackgroundAbilityControlState { eligibleAbilities: Array<{ value: Ability; label: string }>; modes: Array<{ value: 'balanced' | 'focused'; label: string }>; balancedChoiceCount: number; selectedMode?: 'balanced' | 'focused'; }
 export function getBackgroundAbilityControlState(configuration: BackgroundAbilityConfiguration, selection: BackgroundAbilitySelection | undefined): BackgroundAbilityControlState {
   if (configuration.kind !== 'choice') return { eligibleAbilities: [], modes: [], balancedChoiceCount: 0 };
-  const values = Object.values(selection?.assignments ?? {}); const selectedMode = values.includes(2) ? 'focused' : values.length === 3 ? 'balanced' : undefined;
-  return { eligibleAbilities: configuration.eligibleAbilities.map((value) => ({ value, label: abilityLabel(value) })), modes: [{ value: 'balanced', label: 'Increase three abilities by 1' }, { value: 'focused', label: 'Increase one ability by 2 and another by 1' }], balancedChoiceCount: Math.min(3, configuration.eligibleAbilities.length), ...(selectedMode === undefined ? {} : { selectedMode }) };
+  const values = Object.values(selection?.assignments ?? {}); const selectedMode = values.includes(2) ? 'focused' : values.length === configuration.points ? 'balanced' : undefined;
+  const modes = configuration.points === 2 && configuration.cap === 2
+    ? [{ value: 'balanced' as const, label: 'Increase two abilities by 1' }, { value: 'focused' as const, label: 'Increase one ability by 2' }]
+    : [{ value: 'balanced' as const, label: 'Increase three abilities by 1' }, { value: 'focused' as const, label: 'Increase one ability by 2 and another by 1' }];
+  return { eligibleAbilities: configuration.eligibleAbilities.map((value) => ({ value, label: abilityLabel(value) })), modes, balancedChoiceCount: Math.min(configuration.points, configuration.eligibleAbilities.length), ...(selectedMode === undefined ? {} : { selectedMode }) };
 }
 export function renderBackgroundAbilityControls(root: HTMLElement, configuration: BackgroundAbilityConfiguration, selection: BackgroundAbilitySelection | undefined, onChange: (selection: BackgroundAbilitySelection) => void): void {
   if (configuration.kind === 'none') return; if (configuration.kind === 'unsupported') { root.createDiv({ text: configuration.reason, cls: 'guided-character-sheet__warning' }); return; }
@@ -132,8 +135,8 @@ export function renderBackgroundAbilityControls(root: HTMLElement, configuration
   const mode = section.createEl('select'); mode.createEl('option', { value: '', text: 'Select an increase mode' }).disabled = true;
   for (const option of state.modes) { const entry = mode.createEl('option', { value: option.value, text: option.label }); entry.selected = option.value === state.selectedMode; }
   const choices = section.createDiv({ cls: 'guided-character-sheet__background-ability-choices' }); const saved = selection?.assignments ?? {};
-  const draw = (): void => { choices.empty(); if (mode.value === '') return; const count = mode.value === 'balanced' ? 3 : 2; const fields: HTMLSelectElement[] = []; for (let index = 0; index < count; index++) { const field = choices.createDiv({ cls: 'guided-character-sheet__choice' }); field.createEl('label', { text: mode.value === 'balanced' ? `Ability ${index + 1}` : index === 0 ? 'Ability +2' : 'Ability +1' }); const select = field.createEl('select'); fields.push(select); const savedAbility = mode.value === 'balanced' ? Object.keys(saved).filter((key) => saved[key as Ability] === 1)[index] : Object.entries(saved).find(([, value]) => value === (index === 0 ? 2 : 1))?.[0]; select.createEl('option', { value: '', text: 'Select an ability' }).disabled = true; for (const ability of configuration.eligibleAbilities) { const option = select.createEl('option', { value: ability, text: abilityLabel(ability) }); option.selected = ability === savedAbility; } select.addEventListener('change', () => { for (const other of fields) for (const option of Array.from(other.options)) option.disabled = option.value !== '' && fields.some((field) => field !== other && field.value === option.value); const values = fields.map((entry) => entry.value); if (values.some((value) => value === '') || new Set(values).size !== values.length) return; const assignments = mode.value === 'balanced' ? Object.fromEntries(values.map((value) => [value, 1])) : { [values[0]!]: 2, [values[1]!]: 1 }; try { onChange(createBackgroundAbilitySelection(configuration, assignments as Partial<Record<Ability, number>>)); } catch { /* retain incomplete controls */ } }); } };
-  mode.addEventListener('change', () => { draw(); if (mode.value === 'balanced' && configuration.eligibleAbilities.length === 3) { try { onChange(createBackgroundAbilitySelection(configuration, Object.fromEntries(configuration.eligibleAbilities.map((ability) => [ability, 1])))); } catch { /* retain incomplete controls */ } } }); mode.value = state.selectedMode ?? ''; const initial = Array.from(mode.options).find((option) => option.value === ''); if (initial) initial.selected = state.selectedMode === undefined; draw();
+  const draw = (): void => { choices.empty(); if (mode.value === '') return; const focused = mode.value === 'focused'; const count = focused ? (configuration.points === 2 && configuration.cap === 2 ? 1 : 2) : state.balancedChoiceCount; const fields: HTMLSelectElement[] = []; for (let index = 0; index < count; index++) { const increase = focused ? (index === 0 ? (configuration.points === 2 ? configuration.cap : 2) : configuration.points - 2) : 1; const field = choices.createDiv({ cls: 'guided-character-sheet__choice' }); field.createEl('label', { text: focused ? `Ability +${increase}` : `Ability ${index + 1}` }); const select = field.createEl('select'); fields.push(select); const savedAbility = focused ? Object.entries(saved).find(([, value]) => value === increase)?.[0] : Object.keys(saved).filter((key) => saved[key as Ability] === 1)[index]; select.createEl('option', { value: '', text: 'Select an ability' }).disabled = true; for (const ability of configuration.eligibleAbilities) { const option = select.createEl('option', { value: ability, text: abilityLabel(ability) }); option.selected = ability === savedAbility; } select.addEventListener('change', () => { for (const other of fields) for (const option of Array.from(other.options)) option.disabled = option.value !== '' && fields.some((field) => field !== other && field.value === option.value); const values = fields.map((entry) => entry.value); if (values.some((value) => value === '') || new Set(values).size !== values.length) return; const assignments = focused ? (count === 1 ? { [values[0]!]: configuration.points } : { [values[0]!]: 2, [values[1]!]: configuration.points - 2 }) : Object.fromEntries(values.map((value) => [value, 1])); try { onChange(createBackgroundAbilitySelection(configuration, assignments as Partial<Record<Ability, number>>)); } catch { /* retain incomplete controls */ } }); } };
+  mode.addEventListener('change', () => { draw(); if (mode.value === 'balanced' && configuration.eligibleAbilities.length === state.balancedChoiceCount) { try { onChange(createBackgroundAbilitySelection(configuration, Object.fromEntries(configuration.eligibleAbilities.slice(0, state.balancedChoiceCount).map((ability) => [ability, 1])))); } catch { /* retain incomplete controls */ } } }); mode.value = state.selectedMode ?? ''; const initial = Array.from(mode.options).find((option) => option.value === ''); if (initial) initial.selected = state.selectedMode === undefined; draw();
 }
 export function renderBackgroundGrantedFeatControls(root: HTMLElement, configuration: GrantedFeatConfiguration, selection: GrantedFeatSelection | undefined, onChange: (selection: GrantedFeatSelection) => void): void {
   if (configuration.kind === 'none') return; if (configuration.kind === 'unsupported') { root.createDiv({ text: configuration.reason, cls: 'guided-character-sheet__warning' }); return; }
@@ -227,7 +230,10 @@ export function renderClassConfigurationControls(root: HTMLElement, configuratio
       }, spellQuery, true, choice.advancementId);
       continue;
     }
-    if (choice.kind === 'ability-score') { root.createDiv({ text: `Unsupported level-1 class choice: ${choice.advancementId}`, cls: 'guided-character-sheet__warning' }); continue; }
+    if (choice.kind === 'ability-score') {
+      renderClassAbilityScoreControls(root, configuration, choice, onChange);
+      continue;
+    }
     const field = root.createDiv({ cls: 'guided-character-sheet__choice' });
     field.createEl('label', { text: getClassChoiceLabel(configuration, choice) });
     const selected = choice.kind === 'trait' || choice.kind === 'expertise' ? choice.selected : choice.kind === 'subclass' ? (choice.selected ? [choice.selected.id] : []) : choice.selected.map((item) => item.id);
@@ -277,6 +283,29 @@ export function renderClassConfigurationControls(root: HTMLElement, configuratio
     ];
   });
   if (configuration.diagnostics.length > 0 || invalid.length > 0) { root.createEl('h4', { text: 'Warnings' }); const list = root.createEl('ul'); for (const warning of [...configuration.diagnostics, ...invalid]) list.createEl('li', { text: warning, cls: 'guided-character-sheet__warning' }); }
+}
+
+function renderClassAbilityScoreControls(
+  root: HTMLElement,
+  configuration: ClassConfiguration,
+  choice: Extract<ClassAdvancementSelection, { kind: 'ability-score' }>,
+  onChange: (configuration: ClassConfiguration, changedSelection?: ClassAdvancementSelection) => void,
+): void {
+  const locked = new Set(choice.locked ?? []);
+  const asiConfiguration: BackgroundAbilityConfiguration = {
+    kind: 'choice',
+    advancementId: choice.advancementId,
+    points: choice.points,
+    cap: choice.cap ?? choice.points,
+    eligibleAbilities: (choice.allowedAbilities ?? ABILITIES).filter((ability): ability is Ability => (ABILITIES as readonly string[]).includes(ability) && !locked.has(ability)),
+    fixed: Object.fromEntries(Object.entries(choice.fixed ?? {}).filter(([ability, value]) => (ABILITIES as readonly string[]).includes(ability) && typeof value === 'number')) as Partial<Record<Ability, number>>,
+  };
+  renderBackgroundAbilityControls(root, asiConfiguration, { advancementId: choice.advancementId, assignments: choice.assignments as Partial<Record<Ability, number>> }, (selection) => {
+    try {
+      const updated = setClassSelection(configuration, { ...choice, assignments: { ...selection.assignments } as Record<string, number> });
+      onChange(updated, updated.selections.find((selection) => selection.advancementId === choice.advancementId));
+    } catch { /* retain the draft controls */ }
+  });
 }
 
 function classTraitDisplayOptions(configuredPool: string[], resolved: ClassChoiceDisplayOption[] | undefined): ClassChoiceDisplayOption[] {
@@ -1131,8 +1160,10 @@ export class CharacterView extends ItemView {
       }));
     };
     const loadSpells = async (): Promise<void> => {
+      const classProgression = document.classProgressions?.find((progression) => progression.class.sourcePath === sources.class?.source.sourcePath);
       const references = [
         ...(document.classProgressions?.flatMap((progression) => progression.selections.filter((selection): selection is Extract<typeof selection, { kind: 'spell' }> => selection.kind === 'spell').flatMap((selection) => selection.selected)) ?? []),
+        ...collectClassGrantedSpellEntries(sources.class, classProgression, classProgression?.targetLevel ?? 0).map((entry) => entry.reference),
         ...(document.speciesConfiguration?.spellChoices?.filter((choice): choice is Extract<typeof choice, { kind: 'spell' }> => choice.kind === 'spell').flatMap((choice) => choice.selected) ?? []),
         ...(sources.species?.spellGrants?.filter((grant) => grant.level <= (document.classProgressions?.[0]?.targetLevel ?? 1)).flatMap((grant) => grant.spells) ?? []),
         ...(document.backgroundChoices?.grantedFeat?.spellChoices?.filter((choice) => choice.kind === 'spell').flatMap((choice) => choice.selected.filter(isFoundrySourceReference)) ?? []),
@@ -1181,8 +1212,8 @@ export class CharacterView extends ItemView {
       sources.toolLabels = await resolveToolLabels(this.sourceIndex, selectors, ruleset);
     };
     await loadSpecies();
+    await loadClass();
     await Promise.all([
-      loadClass(),
       loadBackground(),
       loadInventory(),
       loadSpells(),
@@ -2291,23 +2322,7 @@ function speciesSizeLabel(value: string): string { return ({ tiny: 'Tiny', sm: '
 
 function hasEquipmentChoice(nodes: EquipmentPackageNode[]): boolean { return nodes.some((node) => node.type === 'OR' && (node.children?.length ?? 0) > 1 || node.children !== undefined && hasEquipmentChoice(node.children)); }
 export function collectFinalizationResources(document: CharacterDocument, classSummary: ClassSourceSummary, species: SpeciesSourceSummary, background: BackgroundSourceSummary, _proficiencyBonus?: number): CharacterResource[] {
-  const resources = new Map<string, CharacterResource>();
-  const context = sourceResourceMaximumContext(document, { class: classSummary, species, background });
-  const add = (key: string, uses: FoundryUsesSummary | undefined): void => {
-    if (uses?.maximum === undefined) return;
-    const maximum = resolveSourceResourceMaximum(uses.maximum, context).value;
-    if (maximum === undefined || !Number.isInteger(maximum) || maximum < 0) return;
-    if (maximum === 0) return;
-    const reset = mutableResetForRecovery(uses.recovery) ?? 'none';
-    const recovery = mutableRecoveryProfiles(uses);
-    resources.set(key, { key, current: maximum, maximum, reset, ...(recovery.length === 0 ? {} : { recovery }) });
-  };
-  for (const feature of getEligibleClassFeatures(document, classSummary)) {
-    collectFeatureResource(feature.source.sourcePath, feature.uses, feature.activities, add);
-  }
-  for (const feature of getEligibleSpeciesFeatures(document, species)) collectFeatureResource(feature.source.sourcePath, feature.uses, feature.activities, add);
-  for (const feature of background.features ?? []) collectFeatureResource(feature.source.sourcePath, feature.uses, feature.activities, add);
-  return [...resources.values()];
+  return projectLevelResources(document, classSummary, species, background).resources;
 }
 export function collectFinalizationSpellUses(document: CharacterDocument, classSummary: ClassSourceSummary, species: SpeciesSourceSummary, targetLevel: number, background?: BackgroundSourceSummary, proficiencyBonus?: number): CharacterSpellUse[] {
   const uses = new Map<string, CharacterSpellUse>();
@@ -2327,16 +2342,13 @@ export function collectFinalizationSpellUses(document: CharacterDocument, classS
   };
   const classAdvancementIds = new Set([...classSummary.advancements.filter((entry) => entry.level <= targetLevel).map((entry) => entry.id), ...getLevelOneDerivedSpellChoices(classSummary, targetLevel).map((entry) => entry.advancementId)]);
   for (const selection of document.classProgressions?.flatMap((entry) => entry.selections) ?? []) if (selection.kind === 'spell' && classAdvancementIds.has(selection.advancementId)) for (const reference of selection.selected) add(reference, selection.raw);
+  const classProgression = document.classProgressions?.find((entry) => entry.class.sourcePath === classSummary.source.sourcePath);
+  for (const { reference, advancement } of collectClassGrantedSpellEntries(classSummary, classProgression, targetLevel)) add(reference, advancement.raw);
   for (const choice of document.speciesConfiguration?.spellChoices ?? []) if (choice.kind === 'spell') { const advancement = species.advancements.find((entry) => entry.id === choice.advancementId); if (advancement !== undefined && advancement.level <= targetLevel) for (const reference of choice.selected) add(reference, advancement.raw); }
   for (const grant of species.spellGrants ?? []) if (grant.level <= targetLevel) for (const reference of grant.spells) add(reference, grant.raw);
   for (const choice of document.backgroundChoices?.grantedFeat?.spellChoices ?? []) if (choice.kind === 'spell') for (const reference of choice.selected) add(reference, background?.grantedFeat?.advancements.find((entry) => entry.id === choice.advancementId)?.raw);
   return [...uses.values()];
 }
-function collectFeatureResource(sourcePath: string, uses: FoundryUsesSummary | undefined, activities: Array<{ id: string; uses?: FoundryUsesSummary }> | undefined, add: (key: string, uses: FoundryUsesSummary | undefined) => void): void {
-  add(`feature:${sourcePath}`, uses);
-  for (const activity of activities ?? []) add(`feature:${sourcePath}:activity:${activity.id}`, activity.uses);
-}
-
 function restSelectionSignature(document: CharacterDocument): string {
   return JSON.stringify({
     ruleset: document.ruleset,

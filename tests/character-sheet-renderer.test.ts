@@ -649,12 +649,12 @@ describe('read-only character sheet renderer', () => {
     expect(free).toHaveBeenCalledWith('find-familiar', true);
     sheet.actions = { groups: [{ key: 'limited-use', label: 'Limited use', entries: [{ name: 'Second Wind', source: 'Second Wind', executable: false, attackBonus: missing('Not applicable.'), resource: { current: available(1), maximum: available(2), reset: available('short rest') }, resourceKey: 'feature:feature.yml', diagnostics: [] }] }], combatReference: [], warnings: [] };
     const actionView = createSheetTestRoot();
-    renderCharacterSheet(actionView.root, sheet, { characters: [{ filePath: 'Characters/ayla.json', name: 'Ayla' }], selectedFilePath: 'Characters/ayla.json', selectedSection: 'actions', onSelectCharacter: vi.fn(), onEdit: vi.fn(), onSectionChange: vi.fn(), onToggleFeatureResource: feature });
-    const featureTwo = actionView.controls.find((control) => control.ariaLabel === 'Second Wind use 2');
-    expect(actionView.controls.find((control) => control.ariaLabel === 'Second Wind use 1')?.checked).toBe(true);
-    expect(featureTwo?.checked).toBe(false);
-    if (featureTwo) { featureTwo.checked = true; featureTwo.dispatch('change'); }
-    expect(feature).toHaveBeenCalledWith('feature:feature.yml', true);
+    renderCharacterSheet(actionView.root, sheet, { characters: [{ filePath: 'Characters/ayla.json', name: 'Ayla' }], selectedFilePath: 'Characters/ayla.json', selectedSection: 'actions', onSelectCharacter: vi.fn(), onEdit: vi.fn(), onSectionChange: vi.fn(), onSetFeatureResourceCurrent: feature });
+    const featureCounter = actionView.controls.find((control) => control.ariaLabel === 'Second Wind remaining resource');
+    expect(featureCounter?.value).toBe('1');
+    expect(featureCounter?.disabled).toBe(false);
+    if (featureCounter) { featureCounter.value = '2'; featureCounter.dispatch('change'); }
+    expect(feature).toHaveBeenCalledWith('feature:feature.yml', 2, undefined);
   });
 
   it('keeps feature activities out of the Features and traits presentation', () => {

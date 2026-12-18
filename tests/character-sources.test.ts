@@ -37,12 +37,56 @@ function lookupAdapter(files: Record<string, string>): SourceStoreAdapter {
 const lookupSnapshot: SourceSnapshot = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', commit: 'a'.repeat(40), systemVersion: '6.0.0' };
 
 describe('character source reader', () => {
+  it('lists source records by their Foundry document type across pack directories', async () => {
+    const index = createSourceIndex(memoryAdapter({
+      'sources/packs/_source/races/human.yml': 'type: race\nname: Human\nsystem: { source: { rules: 2014 } }\n_id: human',
+      'sources/packs/_source/feats24/origin-feats/alert.yml': 'type: feat\nname: Alert\nsystem: { source: { rules: 2024 } }\n_id: alert',
+      'sources/packs/_source/classes24/bard/bard.yml': 'type: class\nname: Bard\nsystem: { source: { rules: 2024 } }\n_id: bard',
+    }), 'sources');
+    expect((await index.listSourceRecords('feat')).map((record) => [record.type, record.sourcePath])).toEqual([
+      ['feat', 'packs/_source/feats24/origin-feats/alert.yml'],
+    ]);
+    expect((await index.listSourceRecords()).map((record) => record.type).sort()).toEqual(['class', 'feat', 'race']);
+  });
+
   it('retains the pinned minimum level when resolving selected feat summaries', async () => {
     const index = createPinnedSourceIndex();
     const devilsSight = await index.getFeatSummary({ sourcePath: 'packs/_source/classes24/warlock/eldritch-invocation-options/devils-sight.yml', pack: 'dnd5e.classes24', type: 'feat', id: 'phbinvDevilsSigh', name: "Devil's Sight" }, '2024');
     const witchSight = await index.getFeatSummary({ sourcePath: 'packs/_source/classes24/warlock/eldritch-invocation-options/witch-sight.yml', pack: 'dnd5e.classes24', type: 'feat', id: 'phbinvWitchSight', name: 'Witch Sight' }, '2024');
     expect(devilsSight?.minimumLevel).toBe(2);
     expect(witchSight?.minimumLevel).toBe(15);
+  });
+
+  it('derives a class choice advancement level from its source choice schedule', async () => {
+    const summary = await createPinnedSourceIndex().getClassSummary('2014', 'packs/_source/classes/sorcerer.yml');
+    const advancement = summary.advancements.find((entry) => entry.id === 'JvnMksZAolGhHMVS');
+    expect(advancement?.level).toBe(3);
+    if (advancement === undefined) throw new Error('Expected the pinned Metamagic advancement');
+    expect(buildClassConfiguration(summary, lookupSnapshot, 2).choices.some((choice) => choice.advancementId === advancement.id)).toBe(false);
+    const selected = advancement.dependencies.flatMap((dependency) => dependency.source ? [dependency.source] : []);
+    const levelThree = buildClassConfiguration(summary, lookupSnapshot, 3);
+    const levelNine = buildClassConfiguration(summary, lookupSnapshot, 9);
+    const levelTen = buildClassConfiguration(summary, lookupSnapshot, 10);
+    const levelSeventeen = buildClassConfiguration(summary, lookupSnapshot, 17);
+    expect(() => setClassSelection(levelThree, { advancementId: advancement.id, kind: 'item', selected: selected.slice(0, 2) })).not.toThrow();
+    expect(() => setClassSelection(levelNine, { advancementId: advancement.id, kind: 'item', selected: selected.slice(0, 3) })).toThrow(/cardinality/);
+    expect(() => setClassSelection(levelTen, { advancementId: advancement.id, kind: 'item', selected: selected.slice(0, 3) })).not.toThrow();
+    expect(() => setClassSelection(levelSeventeen, { advancementId: advancement.id, kind: 'item', selected: selected.slice(0, 4) })).not.toThrow();
+  });
+
+  it('reports nested class advancement chains that exceed the supported traversal depth', async () => {
+    const files: Record<string, string> = {};
+    const uuidFor = (index: number) => `Compendium.dnd5e.classfeatures.Item.feature-${index}`;
+    const itemGrant = (index: number) => ({ _id: `grant-${index}`, type: 'ItemGrant', level: 1, configuration: { items: [{ uuid: uuidFor(index + 1), optional: false }] } });
+    files['sources/packs/_source/classes/test.yml'] = JSON.stringify({ _id: 'test-class', name: 'Test Class', type: 'class', system: { source: { rules: '2014' }, identifier: 'test-class', hitDice: 'd8', advancement: [{ _id: 'root-grant', type: 'ItemGrant', level: 1, configuration: { items: [{ uuid: uuidFor(0), optional: false }] } }] } });
+    for (let index = 0; index < 10; index++) {
+      files[`sources/packs/_source/classfeatures/feature-${index}.yml`] = JSON.stringify({ _id: `feature-${index}`, name: `Feature ${index}`, type: 'feat', system: { source: { rules: '2014' }, advancement: index < 9 ? [itemGrant(index)] : [{ _id: 'deepest-entry', type: 'Trait', configuration: {} }] } });
+    }
+    const summary = await createSourceIndex(memoryAdapter(files), 'sources').getClassSummary('2014', 'packs/_source/classes/test.yml');
+    const unsupported = summary.advancements.filter((advancement) => advancement.type === 'Unsupported');
+    expect(unsupported).toHaveLength(1);
+    expect(unsupported[0]?.dependencies[0]).toMatchObject({ uuid: 'packs/_source/classfeatures/feature-9.yml', reason: 'maximum dependency depth exceeded' });
+    expect(buildClassConfiguration(summary, lookupSnapshot, 20).diagnostics).toEqual(expect.arrayContaining([expect.stringContaining('Unsupported class advancement')]));
   });
 
   it('reads 2024 weapon property descriptions from the pinned equipment chapter', async () => {
@@ -1100,7 +1144,7 @@ _id: dwarf-id`,
     ] as const) {
       const summary = await index.getClassSummary('2024', sourcePath);
       const spellChoice = summary.advancements.find((entry) => entry.title === 'Choose Cantrips' && entry.requiresChoice?.value.includes(featureName === 'Blessed Warrior' ? 'phbfstBlessedWar' : 'phbfstDruidicWar'));
-      expect(spellChoice).toMatchObject({ type: 'ItemChoice', spellLevel: 0, spellLists: [spellList], abilityOptions: [ability], requiresChoice: expect.objectContaining({ key: expect.stringMatching(/^class:/) }), raw: { configuration: { type: 'spell', choices: expect.any(Object) } } });
+      expect(spellChoice).toMatchObject({ type: 'ItemChoice', level: 2, spellLevel: 0, spellLists: [spellList], abilityOptions: [ability], requiresChoice: expect.objectContaining({ key: expect.stringMatching(/^class:/) }), raw: { configuration: { type: 'spell', choices: expect.any(Object) } } });
     }
   });
 

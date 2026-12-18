@@ -8,10 +8,11 @@ describe('pinned Foundry recovery periods', () => {
 });
 
 describe('recoverable feature uses', () => {
-  it('preserves supported all and deterministic formula recovery profiles', () => {
+  it('preserves official recovery periods even when this plugin cannot automate them', () => {
     expect(mutableRecoveryProfiles({ maximum: 2, recovery: [{ period: 'lr', type: 'recoverAll' }, { period: 'sr', type: 'formula', formula: '1' }, { period: 'day', type: 'recoverAll' }] })).toEqual([
       { period: 'long-rest', type: 'recover-all' },
       { period: 'short-rest', type: 'formula', formula: '1' },
+      { period: 'day', type: 'recover-all' },
     ]);
   });
   it('requires a usable maximum and a supported rest recovery', () => {
@@ -30,5 +31,7 @@ describe('recoverable feature uses', () => {
     expect(recoverableResetForUses({ maximum: '@scale.fighter.second-wind', recovery: [{ period: 'sr' }] })).toBe('short-rest');
     expect(recoverableResetForUses({ maximum: '@scale.fighter.', recovery: [{ period: 'sr' }] })).toBeUndefined();
     expect(recoverableResetForUses({ maximum: '@scale..second-wind', recovery: [{ period: 'sr' }] })).toBeUndefined();
+    expect(recoverableResetForUses({ maximum: '@prof + 1', recovery: [{ period: 'sr' }] })).toBe('short-rest');
+    expect(recoverableResetForUses({ maximum: '1d6', recovery: [{ period: 'sr' }] })).toBeUndefined();
   });
 });

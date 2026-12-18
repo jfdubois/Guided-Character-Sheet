@@ -5,8 +5,7 @@ import type { FoundryActivitySummary, FoundryUsesSummary } from './foundry-activ
 import type { CharacterResource } from './mutable-character-state';
 import type { SheetValue } from './character-sheet-model';
 import { resolveFeatureDamagePart, resolveFeatureScaleLookup } from './feature-damage-resolver';
-import { resolveSourceResourceMaximum, sourceResourceMaximumContext } from './source-resource-maximum';
-import { mutableRecoveryProfiles, mutableResetForRecovery } from './resource-period';
+import { isSupportedSourceResourceMaximumSyntax, resolveSourceResourceMaximum, sourceResourceMaximumContext } from './source-resource-maximum';
 import { getEligibleSpeciesFeatures, totalCharacterLevel } from './species-feature-eligibility';
 import { getEligibleClassFeatures, getEligibleClassScales } from './class-feature-eligibility';
 
@@ -110,7 +109,7 @@ export function projectFeatureSheet(document: CharacterDocument, sources: Featur
       return {
         ...activity,
         ...(resolvedDamage.length === 0 ? {} : { resolvedDamage }),
-        resource: activity.uses === undefined ? undefined : projectResource(document, featureActivityResourceKey(sourcePath, activity.id), activity.uses, resourceContext),
+        resource: activity.uses === undefined || activity.uses.recovery.length === 0 ? undefined : projectResource(document, featureActivityResourceKey(sourcePath, activity.id), activity.uses, resourceContext),
       };
     });
     return { activities: projected, diagnostics };
@@ -189,7 +188,7 @@ function scaleOwner(formula: string): string | undefined {
 }
 
 function projectResource(document: CharacterDocument, key: string, uses: FoundryUsesSummary | undefined, context: ReturnType<typeof sourceResourceMaximumContext>): FeatureSheetResource | undefined {
-  if (uses?.maximum === undefined) return undefined;
+  if (uses?.maximum === undefined || !isSupportedSourceResourceMaximumSyntax(uses.maximum)) return undefined;
   const resource = document.mutable?.resources.find((candidate) => candidate.key === key);
   const resolved = resolveSourceResourceMaximum(uses.maximum, context);
   if (resolved.value === 0) return undefined;
@@ -199,15 +198,12 @@ function projectResource(document: CharacterDocument, key: string, uses: Foundry
   const maximum = resource !== undefined
     ? available(resource.maximum)
     : sourceMaximum;
-  const initialState = resource ?? (sourceMaximum.kind === 'available' && typeof sourceMaximum.value === 'number'
-    ? { key, current: sourceMaximum.value, maximum: sourceMaximum.value, reset: mutableResetForRecovery(uses.recovery) ?? 'none', ...(mutableRecoveryProfiles(uses).length === 0 ? {} : { recovery: mutableRecoveryProfiles(uses) }) }
-    : undefined);
   return {
     key,
-    current: initialState === undefined ? missing('Current resource value is unavailable.') : available(initialState.current),
+    current: resource === undefined ? missing('Current resource value is unavailable.') : available(resource.current),
     maximum,
     reset: recoverySummary(uses),
-    ...(initialState === undefined ? {} : { state: initialState }),
+    ...(resource === undefined ? {} : { state: resource }),
   };
 }
 

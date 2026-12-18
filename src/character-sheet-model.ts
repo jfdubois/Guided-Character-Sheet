@@ -166,8 +166,8 @@ export function projectCharacterSheet(document: CharacterDocument, sources: Char
     spellRows: spells.kind === 'empty' ? [] : [...spells.cantrips, ...spells.levels.flatMap((level) => level.spells)].map((row) => ({ name: row.name, level: row.level, source: row.source, prepared: row.prepared, ownership: row.ownership })),
     spellAttackBonus: spells.kind === 'empty' ? undefined : spells.spellAttack,
     spellSaveDc: spells.kind === 'empty' ? undefined : spells.saveDc,
-    featureActivities: features.groups.flatMap((group) => group.entries.flatMap((entry) => entry.activities.map((activity) => ({ sourceName: entry.name, activity })))),
-    featureResources: features.groups.flatMap((group) => group.entries.flatMap((entry) => entry.resource === undefined ? [] : [{ name: entry.name, resource: entry.resource }])),
+    featureActivities: features.groups.flatMap((group) => group.entries.flatMap((entry) => entry.activities.map((activity) => ({ sourceName: entry.name, activity, parentResource: entry.resource })))),
+    featureResources: features.groups.flatMap((group) => group.entries.flatMap((entry) => entry.resource === undefined || entry.activities.some((activity) => activity.resource === undefined) ? [] : [{ name: entry.name, resource: entry.resource }])),
     includeCombatReference: true,
   });
   const armorClass = inventory.kind === 'available' ? inventory.armor.armorClass : missing<number>(inventory.reason);

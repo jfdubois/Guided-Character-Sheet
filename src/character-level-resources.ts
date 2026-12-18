@@ -3,7 +3,7 @@ import type { BackgroundSourceSummary, ClassSourceSummary, SpeciesSourceSummary 
 import { getEligibleClassFeatures } from './class-feature-eligibility';
 import { getEligibleSpeciesFeatures } from './species-feature-eligibility';
 import type { CharacterResource } from './mutable-character-state';
-import { mutableRecoveryProfiles, mutableResetForRecovery } from './resource-period';
+import { mutableRecoveryProfiles, mutableResetForRecovery, unsupportedRecoveryProfile } from './resource-period';
 import { resolveSourceResourceMaximum, sourceResourceMaximumContext } from './source-resource-maximum';
 import type { FoundryUsesSummary } from './foundry-activity-summary';
 
@@ -16,6 +16,8 @@ export function projectLevelResources(document: CharacterDocument, classSummary:
   const diagnostics: string[] = [];
   const add = (key: string, uses: FoundryUsesSummary | undefined): void => {
     if (uses?.maximum === undefined) return;
+    const recoveryError = unsupportedRecoveryProfile(uses);
+    if (recoveryError !== undefined) { diagnostics.push(`${key}: ${recoveryError}.`); return; }
     const resolved = resolveSourceResourceMaximum(uses.maximum, context);
     const maximum = resolved.value;
     if (maximum === undefined || !Number.isInteger(maximum) || maximum < 0) { diagnostics.push(`${key}: ${resolved.diagnostic ?? 'source maximum must resolve to a non-negative integer.'}`); return; }
@@ -26,7 +28,7 @@ export function projectLevelResources(document: CharacterDocument, classSummary:
   };
   const feature = (sourcePath: string, uses: FoundryUsesSummary | undefined, activities: Array<{ id: string; uses?: FoundryUsesSummary }> | undefined): void => {
     add(`feature:${sourcePath}`, uses);
-    for (const activity of activities ?? []) if (activity.uses !== undefined) add(`feature:${sourcePath}:activity:${activity.id}`, activity.uses);
+    for (const activity of activities ?? []) if (activity.uses !== undefined && activity.uses.recovery.length > 0) add(`feature:${sourcePath}:activity:${activity.id}`, activity.uses);
   };
   for (const entry of getEligibleClassFeatures(document, classSummary)) feature(entry.source.sourcePath, entry.uses, entry.activities);
   for (const entry of getEligibleSpeciesFeatures(document, species)) feature(entry.source.sourcePath, entry.uses, entry.activities);

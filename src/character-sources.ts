@@ -154,6 +154,7 @@ export interface SourceReader {
 }
 
 export interface SourceIndex {
+  listSourceRecords(type?: string): Promise<FoundrySourceReference[]>;
   listSpecies(ruleset: CharacterRuleset): Promise<FoundrySourceReference[]>;
   listClasses(ruleset: CharacterRuleset): Promise<FoundrySourceReference[]>;
   listBackgrounds(ruleset: CharacterRuleset): Promise<FoundrySourceReference[]>;
@@ -310,6 +311,16 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
   }
 
   return {
+    async listSourceRecords(type) {
+      const paths = await adapter.list(`${root}/packs/_source`);
+      const packs = [...new Set(paths.flatMap((path) => {
+        const prefix = `${root}/`;
+        const relative = path.startsWith(prefix) ? path.slice(prefix.length) : undefined;
+        return relative?.startsWith('packs/_source/') ? [relative.split('/')[2]!] : [];
+      }))].sort();
+      const records = (await Promise.all(packs.map((pack) => catalog.listPack(pack)))).flat();
+      return records.filter((record) => type === undefined || record.type === type).map(toReference);
+    },
     listSpecies: readSpecies,
     listClasses: readClasses,
     listBackgrounds: readBackgrounds,
@@ -516,7 +527,10 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
       const advancements: ClassAdvancementSummary[] = [];
       const visitedFeatureAdvancements = new Set<string>();
       async function appendFeatureAdvancements(values: unknown[], context: string, inheritedLevel: number, requiresChoice: { key: string; value: string } | undefined, depth: number): Promise<void> {
-        if (depth > 8) return;
+        if (depth > 8) {
+          advancements.push({ id: `${context}:depth`, type: 'Unsupported', level: inheritedLevel, title: 'Unsupported nested advancement depth', hint: '', dependencies: [{ uuid: context, source: null, reason: 'maximum dependency depth exceeded' }], ...(requiresChoice === undefined ? {} : { requiresChoice }), raw: {} });
+          return;
+        }
         for (const [index, value] of values.entries()) {
           if (!isRecord(value) || typeof value._id !== 'string' || typeof value.type !== 'string') throw new Error(`Invalid nested advancement entry at ${context} system.advancement[${index}]`);
           const featureKey = `${context}:${value._id}`;
@@ -537,7 +551,7 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
           }
           if (value.type === 'ItemChoice' && configuration.type === 'spell' && spellMetadata?.valid !== true) dependencies = [...dependencies, { uuid: 'spell:*', source: null, reason: 'unsupported spell restriction' }];
           rememberDependencySources(dependencies);
-          const level = typeof value.level === 'number' && value.level > 0 ? value.level : inheritedLevel;
+          const level = sourceAdvancementLevel(value, configuration, inheritedLevel);
           advancements.push({ id: value._id, type: value.type, level, title: typeof value.title === 'string' ? value.title : value.type, hint: typeof value.hint === 'string' ? value.hint : '', dependencies, ...(spellMetadata?.valid === true ? { spellLevel: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists, abilityOptions: spellMetadata.abilityOptions } : {}), ...(requiresChoice === undefined ? {} : { requiresChoice }), raw: value });
           for (const dependency of dependencies) {
             if (!dependency.source || dependency.uuid.includes(':')) continue;
@@ -575,7 +589,7 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
           dependencies = [...dependencies, { uuid: 'spell:*', source: null, reason: 'unsupported spell restriction' }];
         }
         rememberDependencySources(dependencies);
-        const advancementLevel = classAdvancementLevel(entry, configuration);
+        const advancementLevel = sourceAdvancementLevel(entry, configuration, 0);
         advancements.push({ id: entry._id, type: entry.type, level: advancementLevel, title: typeof entry.title === 'string' ? entry.title : entry.type, hint: typeof entry.hint === 'string' ? entry.hint : '', ...(entry.classRestriction === undefined ? {} : { classRestriction: entry.classRestriction }), dependencies, ...(spellMetadata?.valid === true ? { spellLevel: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists, abilityOptions: spellMetadata.abilityOptions } : {}), raw: entry });
         for (const dependency of dependencies) {
           const feature = dependency.source === null ? undefined : catalog.getRaw(dependency.source.sourcePath);
@@ -750,6 +764,21 @@ function extractSpeciesScales(advancements: SpeciesAdvancementSummary[]): Specie
     const value = levelOneValue?.type === 'number' ? levelOneValue.value : undefined;
     return { advancementId: entry.id, title, ...(identifier ? { identifier } : {}), level: entry.level, ...(value === undefined ? {} : { value }), values, diagnostics };
   });
+}
+
+function sourceAdvancementLevel(entry: Record<string, unknown>, configuration: Record<string, unknown>, inheritedLevel: number): number {
+  if (typeof entry.level === 'number' && entry.level > 0) return entry.level;
+  // For spell choices, numeric keys in `choices` are spell levels (including
+  // 0 for cantrips), not the character levels when the choice is available.
+  if (configuration.type === 'spell') return inheritedLevel;
+  const choices = configuration.choices;
+  if (isRecord(choices)) {
+    const scheduledLevels = Object.entries(choices)
+      .filter(([level, value]) => /^\d+$/.test(level) && isRecord(value) && typeof value.count === 'number' && value.count > 0)
+      .map(([level]) => Number(level));
+    if (scheduledLevels.length > 0) return Math.min(...scheduledLevels);
+  }
+  return inheritedLevel;
 }
 
 type SpellAdvancementMetadata = {
@@ -952,15 +981,6 @@ function hasConfiguredChoice(configuration: Record<string, unknown>): boolean {
   if (Array.isArray(choice)) return choice.length > 0;
   if (isRecord(choice)) return Object.keys(choice).length > 0;
   return choice !== undefined && choice !== null;
-}
-
-function classAdvancementLevel(entry: Record<string, unknown>, configuration: Record<string, unknown>): number {
-  if (typeof entry.level === 'number' && entry.level > 0) return entry.level;
-  if (entry.type !== 'ItemChoice' || configuration.type === 'spell' || !isRecord(configuration.choices)) return 0;
-  const scheduledLevels = Object.entries(configuration.choices)
-    .filter(([level, choice]) => /^\d+$/.test(level) && isRecord(choice) && typeof choice.count === 'number' && choice.count > 0)
-    .map(([level]) => Number(level));
-  return scheduledLevels.length > 0 ? Math.min(...scheduledLevels) : 0;
 }
 
 function classAdvancementRequiresSelection(type: string, configuration: Record<string, unknown>): boolean {

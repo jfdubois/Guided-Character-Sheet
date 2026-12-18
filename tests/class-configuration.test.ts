@@ -33,6 +33,21 @@ describe('class configuration', () => {
     expect(() => setClassSelection(configuration, { ...choice!, selected: [arcaneLock] })).not.toThrow();
   });
 
+  it('validates scheduled non-spell choice counts at the projected class level', () => {
+    const first = { ...ref('metamagic-a', 'feat', 'Metamagic A') };
+    const second = { ...ref('metamagic-b', 'feat', 'Metamagic B') };
+    const third = { ...ref('metamagic-c', 'feat', 'Metamagic C') };
+    const fourth = { ...ref('metamagic-d', 'feat', 'Metamagic D') };
+    const classSummary = {
+      ...summary([{ id: 'metamagic', type: 'ItemChoice', level: 3, title: 'Metamagic', hint: '', dependencies: [first, second, third, fourth].map((source) => ({ uuid: source.id, source })), raw: { configuration: { type: 'feat', choices: { '3': { count: 2 }, '10': { count: 1 }, '17': { count: 1 } }, pool: [first.id, second.id, third.id, fourth.id] } } }]),
+    } as ClassSourceSummary;
+    const levelThree = buildClassConfiguration(classSummary, snapshot, 3);
+    const levelTen = buildClassConfiguration(classSummary, snapshot, 10);
+    expect(() => setClassSelection(levelThree, { advancementId: 'metamagic', kind: 'item', selected: [first, second] })).not.toThrow();
+    expect(() => setClassSelection(levelTen, { advancementId: 'metamagic', kind: 'item', selected: [first, second, third] })).not.toThrow();
+    expect(() => setClassSelection(levelTen, { advancementId: 'metamagic', kind: 'item', selected: [first, second, third, fourth] })).toThrow(/cardinality/);
+  });
+
   it('limits structured higher-level known-spell choices to the projected slot ceiling', () => {
     const first = { ...ref('shield', 'spells24', 'Shield'), type: 'spell' as const, level: 1, spellLists: ['wizard'] };
     const second = { ...ref('arcane-lock', 'spells24', 'Arcane Lock'), type: 'spell' as const, level: 2, spellLists: ['wizard'] };
@@ -266,6 +281,9 @@ describe('class configuration', () => {
       { id: 'magician-cantrip', type: 'ItemChoice', level: 1, title: 'Primal Order: Magician', hint: '', spellLevel: 0, spellLists: ['druid'], dependencies: [{ uuid: 'cantrip', source: cantrip }], requiresChoice: { key: 'class:primal-order', value: `Compendium.${magician.pack}.Item.${magician.id}` }, raw: { configuration: { choices: 1, type: 'spell', restriction: { level: 0, list: ['class:druid'] } } } },
     ]), snapshot, 1);
     expect(result.choices.map((entry) => entry.advancementId)).toEqual(['primal-order']);
+    expect(validateClassConfiguration(result, { class: result.class, summary: result.summary, configuration: result, snapshot })).toEqual([]);
+    const inactiveChild = result.selections.find((entry) => entry.advancementId === 'magician-cantrip');
+    expect(() => setClassSelection(result, { ...inactiveChild!, kind: 'spell', selected: [cantrip] } as ClassAdvancementSelection)).toThrow(/not available/);
     const selected = setClassSelection(result, { ...result.choices[0], selected: [magician] } as Extract<ClassAdvancementSelection, { kind: 'item' }>);
     expect(selected.choices.map((entry) => entry.advancementId)).toEqual(['primal-order', 'magician-cantrip']);
     const withSpell = setClassSelection(selected, { ...selected.choices[1], selected: [cantrip] } as Extract<ClassAdvancementSelection, { kind: 'spell' }>);

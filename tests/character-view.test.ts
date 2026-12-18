@@ -2386,7 +2386,7 @@ describe('character view render state', () => {
     const methods = CharacterView.prototype as unknown as {
       toggleSpellSlot(this: typeof context, level: number, spent: boolean): void;
       toggleSpellUse(this: typeof context, key: string, spent: boolean): void;
-      toggleFeatureResource(this: typeof context, key: string, spent: boolean): void;
+      setFeatureResourceCurrent(this: typeof context, key: string, current: number): void;
     };
 
     methods.toggleSpellUse.call(context, 'find-familiar', true);
@@ -2396,7 +2396,7 @@ describe('character view render state', () => {
       resources: [{ key: 'feature:second-wind', current: 1, maximum: 1, reset: 'short-rest' }],
     });
     methods.toggleSpellSlot.call(context, 1, true);
-    methods.toggleFeatureResource.call(context, 'feature:second-wind', true);
+    methods.setFeatureResourceCurrent.call(context, 'feature:second-wind', 0);
     methods.toggleSpellUse.call(context, 'find-familiar', false);
     expect(document.mutable).toMatchObject({
       spellSlots: [{ level: 1, current: 1, maximum: 2 }],
@@ -2585,7 +2585,7 @@ describe('character view render state', () => {
       { advancementId: 'level-three', level: 3, source: { sourcePath: 'packs/_source/features/action-surge.yml', pack: 'dnd5e.features', type: 'feat', id: 'action-surge', name: 'Action Surge' }, uses: { maximum: 1, recovery: [{ period: 'lr' }] } },
       { advancementId: 'unsupported', level: 1, source: { sourcePath: 'packs/_source/features/unsupported.yml', pack: 'dnd5e.features', type: 'feat', id: 'unsupported', name: 'Unsupported' }, uses: { maximum: '3', recovery: [{ period: 'day' }] } },
       { advancementId: 'no-recovery', level: 1, source: { sourcePath: 'packs/_source/features/sneak-attack.yml', pack: 'dnd5e.features', type: 'feat', id: 'sneak-attack', name: 'Sneak Attack' }, uses: { maximum: '1', recovery: [] } },
-      { advancementId: 'scaled-maximum', level: 1, source: { sourcePath: 'packs/_source/features/scaled-maximum.yml', pack: 'dnd5e.features', type: 'feat', id: 'scaled-maximum', name: 'Scaled maximum' }, uses: { maximum: '@scale.fighter.second-wind', recovery: [{ period: 'sr' }] } },
+      { advancementId: 'scaled-maximum', level: 1, source: { sourcePath: 'packs/_source/features/scaled-maximum.yml', pack: 'dnd5e.features', type: 'feat', id: 'scaled-maximum', name: 'Scaled maximum' }, uses: { maximum: '@scale.fighter.unknown', recovery: [{ period: 'sr' }] } },
     ];
     const file = new TFile(); file.path = 'Characters/ayla.json';
     const update = vi.fn(async (_file: TFile, apply: (value: CharacterDocument) => CharacterDocument) => apply(document));
@@ -2605,7 +2605,7 @@ describe('character view render state', () => {
     expect(finalized.mutable?.resources.some((resource: { key: string }) => resource.key.includes('/future.yml'))).toBe(false);
     expect(finalized.mutable?.resources.some((resource: { key: string }) => resource.key.includes('/unselected.yml'))).toBe(false);
     expect(finalized.mutable?.resources.some((resource: { key: string }) => resource.key.includes('unsupported'))).toBe(false);
-    expect(finalized.mutable?.resources.some((resource: { key: string }) => resource.key.includes('sneak-attack'))).toBe(false);
+    expect(finalized.mutable?.resources).toEqual(expect.arrayContaining([{ key: 'feature:packs/_source/features/sneak-attack.yml', current: 1, maximum: 1, reset: 'none' }]));
     expect(finalized.mutable?.resources.some((resource: { key: string }) => resource.key.includes('scaled-maximum'))).toBe(false);
     expect(finalized.mutable?.spellUses).toHaveLength(1);
   });

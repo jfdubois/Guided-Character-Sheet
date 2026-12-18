@@ -37,7 +37,7 @@ export interface ActionSheetEntry {
 export interface ActionSheetGroup { key: ActionGroupKey; label: string; entries: ActionSheetEntry[]; }
 export interface ActionSheetProjection { groups: ActionSheetGroup[]; combatReference: string[]; weaponReferences?: Array<{ name: string; description?: string }>; warnings: string[]; }
 export interface ActionSheetSpellRow { name: string; level?: number; source: SheetValue<FoundrySpellSummary>; prepared?: SheetValue<boolean>; ownership?: string[]; }
-export interface ActionSheetFeatureActivity { sourceName: string; activity: FeatureSheetActivity; }
+export interface ActionSheetFeatureActivity { sourceName: string; activity: FeatureSheetActivity; parentResource?: NonNullable<FeatureSheetActivity['resource']>; }
 export interface ActionSheetFeatureResource { name: string; resource: NonNullable<FeatureSheetActivity['resource']>; }
 export interface ActionSheetProjectionInput {
   inventoryItems?: ResolvedInventoryItems;
@@ -88,7 +88,11 @@ export function projectActionSheet(document: CharacterDocument, input: ActionShe
     if (row.source.kind !== 'available' || !spellActionApplies(row)) continue;
     for (const activity of row.source.value.activities ?? []) add(activityGroup(activity), activityEntry(row.name, row.name, activity, false, input, row.source.value));
   }
-  for (const feature of input.featureActivities ?? []) add(activityGroup(feature.activity, feature.activity.resource !== undefined, true), activityEntry(feature.sourceName, feature.sourceName, feature.activity, true, input));
+  for (const feature of input.featureActivities ?? []) {
+    const activity = feature.activity.resource === undefined && feature.parentResource !== undefined
+      ? { ...feature.activity, resource: feature.parentResource } : feature.activity;
+    add(activityGroup(activity, activity.resource !== undefined, true), activityEntry(feature.sourceName, feature.sourceName, activity, true, input));
+  }
   for (const feature of input.featureResources ?? []) add('limited-use', {
     name: feature.name, source: feature.name, executable: false, attackBonus: missing('Attack modifier is not applicable.'),
     resource: { current: feature.resource.current, maximum: feature.resource.maximum, reset: feature.resource.reset },

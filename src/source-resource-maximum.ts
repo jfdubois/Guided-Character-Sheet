@@ -51,6 +51,23 @@ export function resolveSourceResourceMaximum(raw: string | number | undefined, c
   return value === undefined || !Number.isFinite(value) ? { diagnostic: `Unsupported or unresolved resource maximum ${raw}.` } : { value };
 }
 
+/** Check whether a source maximum can be displayed as a supported deterministic formula before its actor context is available. */
+export function isSupportedSourceResourceMaximumSyntax(raw: string | number | undefined): boolean {
+  if (typeof raw === 'number') return Number.isSafeInteger(raw) && raw >= 0;
+  if (typeof raw !== 'string' || raw.length === 0 || raw !== raw.trim()) return false;
+  let invalidReference = false;
+  const substituted = raw.replace(/@([A-Za-z0-9_.-]+)/g, (_match, path: string) => {
+    if (path !== 'prof' && !/^abilities\.(str|dex|con|int|wis|cha)\.mod$/.test(path)
+      && !/^classes\.[a-z0-9-]+\.levels$/i.test(path)
+      && !/^item\.uses\.(value|max|spent)$/.test(path)
+      && !/^scale\.[a-z0-9-]+\.[a-z0-9-]+$/i.test(path)) invalidReference = true;
+    return '1';
+  });
+  if (invalidReference || substituted.includes('@')) return false;
+  const value = evaluateNumericFormula(substituted);
+  return value !== undefined && Number.isFinite(value);
+}
+
 function resolveReference(path: string, context: SourceResourceMaximumContext): number | undefined {
   if (path === 'prof') return context.proficiencyBonus;
   const ability = /^abilities\.(str|dex|con|int|wis|cha)\.mod$/.exec(path)?.[1] as keyof NonNullable<SourceResourceMaximumContext['abilities']> | undefined;
