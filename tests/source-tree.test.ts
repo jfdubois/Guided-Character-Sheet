@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { fetchPinnedSourceBundle, fetchSourceSnapshot, fetchSourceTree, pinnedSourceUrl, rawSourceUrl } from '../src/source-tree';
 
+async function gitBlobSha(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const header = new TextEncoder().encode(`blob ${bytes.byteLength}\0`);
+  const input = new Uint8Array(header.length + bytes.length);
+  input.set(header); input.set(bytes, header.length);
+  const digest = await crypto.subtle.digest('SHA-1', input);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 describe('GitHub source tree client', () => {
   it('pins official metadata and pack paths to one commit', async () => {
     const request = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', prefix: 'packs/_source/' };
@@ -13,9 +22,10 @@ describe('GitHub source tree client', () => {
       'lang/en.json': JSON.stringify({ DND5E: { SkillAcr: 'Acrobatics' } }),
       'LICENSE.txt': 'synthetic license notice',
     };
+    const metadataShas = Object.fromEntries(await Promise.all(Object.entries(metadataText).map(async ([path, value]) => [path, await gitBlobSha(value)])));
     const result = await fetchPinnedSourceBundle(request, async (url) => {
       urls.push(url);
-      return url.includes('/commits/') ? { sha } : { truncated: false, tree: paths.map((path) => ({ path, type: 'blob', sha: 'b'.repeat(40) })) };
+      return url.includes('/commits/') ? { sha } : { truncated: false, tree: paths.map((path) => ({ path, type: 'blob', sha: metadataShas[path] ?? 'b'.repeat(40) })) };
     }, async (url) => { urls.push(url); const path = url.split(`/${sha}/`)[1]; return metadataText[path ?? 'system.json'] ?? ''; });
     expect(result.snapshot.commit).toBe(sha);
     expect(result.metadata.system.version).toBe('6.0.0');
@@ -24,6 +34,8 @@ describe('GitHub source tree client', () => {
     expect(result.entries.map((entry) => entry.path)).toEqual([...paths].sort((a, b) => a.localeCompare(b)));
     expect(urls[1]).toContain(`/git/trees/${sha}`);
     expect(urls[2]).toContain(`/${sha}/system.json`);
+    expect(urls.slice(2)).toHaveLength(4);
+    expect(urls.slice(2).every((url) => url.includes(`/${sha}/`))).toBe(true);
     expect(pinnedSourceUrl(request, sha, result.entries[0]!)).toContain(`/${sha}/`);
   });
 
@@ -33,6 +45,28 @@ describe('GitHub source tree client', () => {
     const get = (included: string[]) => async (url: string) => url.includes('/commits/') ? { sha: 'a'.repeat(40) } : { truncated: false, tree: included.map((path) => ({ path, type: 'blob', sha: 'b'.repeat(40) })) };
     await expect(fetchPinnedSourceBundle(request, get(paths.slice(1)), async () => JSON.stringify({ version: '6.0.0' }))).rejects.toThrow('Missing official source metadata');
     await expect(fetchPinnedSourceBundle(request, get(paths), async () => JSON.stringify({ version: '6.2.0' }))).rejects.toThrow(/system\.json/);
+  });
+
+  it('resolves a moving ref once and rejects substituted metadata and encoded separator paths', async () => {
+    const request = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', prefix: 'packs/_source/' };
+    const commit = 'a'.repeat(40);
+    const metadata: Record<string, string> = {
+      'system.json': JSON.stringify({ id: 'dnd5e', version: '6.0.0', packs: [{ name: 'races', path: 'packs/races', type: 'Item' }] }),
+      'module/config.mjs': 'DND5E.skills = {}; DND5E.languages = {}; DND5E.currencies = {}; DND5E.defaultCurrency = "gp";',
+      'lang/en.json': JSON.stringify({}),
+      'LICENSE.txt': 'synthetic license',
+    };
+    const shas = Object.fromEntries(await Promise.all(Object.entries(metadata).map(async ([path, value]) => [path, await gitBlobSha(value)])));
+    let resolutions = 0;
+    const requestJson = async (url: string) => {
+      if (url.includes('/commits/')) { resolutions += 1; return { sha: resolutions === 1 ? commit : 'b'.repeat(40) }; }
+      return { truncated: false, tree: [...Object.keys(metadata), 'packs/_source/races/human.yml'].map((path) => ({ path, type: 'blob', sha: shas[path] ?? 'c'.repeat(40) })) };
+    };
+    const result = await fetchPinnedSourceBundle(request, requestJson, async (url) => metadata[url.split(`/${commit}/`)[1] ?? 'system.json'] ?? '');
+    expect(resolutions).toBe(1);
+    expect(result.snapshot.commit).toBe(commit);
+    await expect(fetchPinnedSourceBundle(request, async (url) => url.includes('/commits/') ? { sha: commit } : { truncated: false, tree: [...Object.keys(metadata), 'packs/_source/races/human.yml'].map((path) => ({ path, type: 'blob', sha: shas[path] ?? 'c'.repeat(40) })) }, async (url) => url.endsWith('/system.json') ? '{"id":"dnd5e","version":"6.0.0","packs":[]}' : metadata[url.split(`/${commit}/`)[1] ?? 'system.json'] ?? '')).rejects.toThrow('does not match Git blob');
+    await expect(fetchPinnedSourceBundle(request, async (url) => url.includes('/commits/') ? { sha: commit } : { truncated: false, tree: [{ path: 'packs/_source/a%2fsecret.yml', type: 'blob', sha: 'd'.repeat(40) }] }, async () => '')).rejects.toThrow('Unsafe source tree path');
   });
   it('reads the tree commit and Foundry system version as a snapshot', async () => {
     const request = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', prefix: 'packs/_source/' };

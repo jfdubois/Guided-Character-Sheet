@@ -56,7 +56,9 @@ export async function fetchPinnedSourceBundle(
   const fetchMetadataText = async (path: typeof OFFICIAL_METADATA_PATHS[number]): Promise<string> => {
     const entry = entries.find((candidate) => candidate.path === path);
     if (entry === undefined) throw new Error(`Missing official source metadata: ${path}`);
-    return fetchText(pinnedSourceUrl(request, commit, entry));
+    const text = await fetchText(pinnedSourceUrl(request, commit, entry));
+    if (await gitBlobSha(text) !== entry.sha.toLowerCase()) throw new Error(`Official source metadata does not match Git blob: ${path}`);
+    return text;
   };
   const [systemJson, configSource, localizationJson, licenseText] = await Promise.all([
     fetchMetadataText('system.json'), fetchMetadataText('module/config.mjs'),
@@ -138,7 +140,17 @@ export function validateSourceTreeRequest(request: SourceTreeRequest): void {
   if (request.prefix !== SOURCE_PREFIX || !/^[A-Za-z0-9_.-]+$/.test(request.owner) || !/^[A-Za-z0-9_.-]+$/.test(request.repo) || !isSafeRef(request.branch)) throw new Error('Invalid source tree request');
 }
 function isSafeRef(value: string): boolean { return !!value && value.length <= 255 && !/[\\\x00-\x20~^:?*\[]/.test(value) && !value.startsWith('/') && !value.endsWith('/') && !value.startsWith('.') && !value.endsWith('.') && !value.includes('..') && !value.includes('//'); }
-function isSafePath(path: string): boolean { return !!path && !path.startsWith('/') && !path.includes('\\') && !path.split('/').includes('..') && !path.split('/').includes('') ; }
+function isSafePath(path: string): boolean { return !!path && !path.startsWith('/') && !/[\\\x00-\x1f]/.test(path) && !/%(?:2f|5c)/i.test(path) && !path.split('/').some((part) => !part || part === '.' || part === '..'); }
+
+async function gitBlobSha(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const header = new TextEncoder().encode(`blob ${bytes.byteLength}\0`);
+  const input = new Uint8Array(header.length + bytes.length);
+  input.set(header);
+  input.set(bytes, header.length);
+  const digest = await crypto.subtle.digest('SHA-1', input);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
