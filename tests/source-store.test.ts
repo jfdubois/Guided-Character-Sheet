@@ -23,7 +23,80 @@ function memoryAdapter(): SourceStoreAdapter & { files: Map<string, string | Arr
   };
 }
 
+async function gitBlob(bytes: ArrayBuffer): Promise<string> {
+  const header = new TextEncoder().encode(`blob ${bytes.byteLength}\0`);
+  const input = new Uint8Array(header.length + bytes.byteLength);
+  input.set(header);
+  input.set(new Uint8Array(bytes), header.length);
+  const digest = await crypto.subtle.digest('SHA-1', input);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 describe('source store', () => {
+  it('classifies a valid pack-only installation as repairable legacy state', async () => {
+    const adapter = memoryAdapter();
+    const store = new SourceStore(adapter, 'plugins/guided-character-sheet');
+    await store.download(request, [{ path: 'packs/_source/races/human.yml', sha: 'a'.repeat(40) }], snapshot,
+      async () => new TextEncoder().encode('legacy pack').buffer);
+    await expect(store.readSnapshotState(request)).resolves.toEqual({ state: 'legacy-pack-only', snapshot });
+  });
+
+  it('publishes a metadata-complete snapshot after parsing verified source data and preserves characters', async () => {
+    const adapter = memoryAdapter();
+    const base = 'plugins/guided-character-sheet';
+    adapter.files.set('Characters/Hero.md', 'character sentinel');
+    const source: Record<string, string> = {
+      'system.json': JSON.stringify({ id: 'dnd5e', version: '6.0.0', packs: [{ name: 'Races', path: 'packs/races', type: 'Item' }] }),
+      'module/config.mjs': 'DND5E.skills = { acr: { label: "Acrobatics" } }; DND5E.languages = { standard: { common: "Common" } }; DND5E.currencies = { gp: { label: "Gold" } }; DND5E.defaultCurrency = "gp";',
+      'lang/en.json': JSON.stringify({ DND5E: { SkillAcr: 'Acrobatics' } }),
+      'LICENSE.txt': 'Synthetic license notice',
+      'packs/_source/races/human.yml': 'synthetic pack',
+    };
+    const bytesByPath = new Map(Object.entries(source).map(([path, text]) => [path, new TextEncoder().encode(text).buffer]));
+    const entries = await Promise.all([...bytesByPath].map(async ([path, bytes]) => ({ path, sha: await gitBlob(bytes) })));
+    const store = new SourceStore(adapter, base);
+    const manifest = await store.download(request, entries, snapshot, async (entry) => bytesByPath.get(entry.path)!, { verifyGitBlobs: true });
+    expect(manifest.metadata).toMatchObject({
+      system: { id: 'dnd5e', version: '6.0.0' },
+      config: { defaultCurrency: 'gp' },
+      license: { text: 'Synthetic license notice' },
+      provenance: { commit: snapshot.commit, systemVersion: '6.0.0' },
+    });
+    await expect(store.readSnapshotState(request)).resolves.toMatchObject({ state: 'metadata-complete' });
+    expect(adapter.files.get('Characters/Hero.md')).toBe('character sentinel');
+  });
+
+  it('preserves a legacy pack-only snapshot and character files when metadata repair is interrupted', async () => {
+    const adapter = memoryAdapter();
+    const base = 'plugins/guided-character-sheet';
+    const store = new SourceStore(adapter, base);
+    const oldPack = new TextEncoder().encode('old pack bytes').buffer;
+    adapter.files.set(`${base}/sources/packs/_source/races/human.yml`, oldPack);
+    const oldManifest = JSON.stringify({ ...validMetadata, files: {
+      'packs/_source/races/human.yml': { remoteSha: 'a'.repeat(40), localSha256: 'b'.repeat(64) },
+    } });
+    adapter.files.set(`${base}/source-sync-manifest.json`, oldManifest);
+    adapter.files.set('Characters/Hero.md', 'character sentinel');
+    const content = new TextEncoder().encode('{"id":"dnd5e"}').buffer;
+    const entry = { path: 'system.json', sha: await gitBlob(content) };
+    await expect(store.download(request, [entry], snapshot, async () => { throw new Error('offline during repair'); }, { verifyGitBlobs: true }))
+      .rejects.toThrow('offline during repair');
+    expect(adapter.files.get(`${base}/sources/packs/_source/races/human.yml`)).toBe(oldPack);
+    expect(adapter.files.get(`${base}/source-sync-manifest.json`)).toBe(oldManifest);
+    expect(adapter.files.get('Characters/Hero.md')).toBe('character sentinel');
+    await expect(store.readSnapshotState(request)).resolves.toMatchObject({ state: 'legacy-pack-only' });
+  });
+
+  it('rejects tampered metadata provenance before comparing the manifest', async () => {
+    const adapter = memoryAdapter();
+    adapter.files.set('plugins/guided-character-sheet/source-sync-manifest.json', JSON.stringify({
+      ...validMetadata,
+      metadata: { provenance: { commit: 'd'.repeat(40), systemVersion: '6.0.0' }, license: { sha256: 'e'.repeat(64), text: 'x' }, system: { id: 'dnd5e', version: '6.0.0' }, localization: {}, config: {} },
+      files: Object.fromEntries(['system.json', 'module/config.mjs', 'lang/en.json', 'LICENSE.txt'].map((path) => [path, { remoteSha: 'a'.repeat(40), localSha256: 'e'.repeat(64) }])),
+    }));
+    await expect(new SourceStore(adapter, 'plugins/guided-character-sheet').compare(request, [])).rejects.toThrow('Invalid source manifest metadata');
+  });
+
   it('rejects changed Git blobs before publishing and preserves an old manifest', async () => {
     const adapter = memoryAdapter();
     const base = 'plugins/guided-character-sheet';
@@ -36,20 +109,6 @@ describe('source store', () => {
     expect(adapter.files.has(`${base}/sources/system.json`)).toBe(false);
   });
 
-  it('publishes official metadata after validating its Git blob', async () => {
-    const adapter = memoryAdapter();
-    const bytes = new TextEncoder().encode('official');
-    // git hash-object --stdin for the literal "official"
-    const header = new TextEncoder().encode(`blob ${bytes.byteLength}\0`);
-    const gitBytes = new Uint8Array(header.length + bytes.length);
-    gitBytes.set(header); gitBytes.set(bytes, header.length);
-    const digest = await crypto.subtle.digest('SHA-1', gitBytes);
-    const sha = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
-    const manifest = await new SourceStore(adapter, 'plugins/guided-character-sheet').download(request,
-      [{ path: 'lang/en.json', sha }], snapshot, async () => bytes.buffer, { verifyGitBlobs: true });
-    expect(manifest.files['lang/en.json']?.remoteSha).toBe(sha);
-    expect(adapter.files.has('plugins/guided-character-sheet/sources/lang/en.json')).toBe(true);
-  });
   it('accepts an absolute plugin base without duplicating the vault base path', async () => {
     const base = '/workspace/test-vault';
     const calls: string[] = [];
@@ -293,10 +352,12 @@ describe('source store', () => {
     }
   });
 
-  it('accepts the development manifest that accidentally included the character folder', async () => {
+  it('classifies an older development pack-only manifest with a character folder field as legacy', async () => {
     const adapter = memoryAdapter();
-    adapter.files.set('plugins/guided-character-sheet/source-sync-manifest.json', JSON.stringify({ ...validMetadata, characterFolder: 'Characters', files: {} }));
-    await expect(new SourceStore(adapter, 'plugins/guided-character-sheet').readSnapshot(request)).resolves.toEqual(snapshot);
+    adapter.files.set('plugins/guided-character-sheet/source-sync-manifest.json', JSON.stringify({ ...validMetadata, characterFolder: 'Characters', files: {
+      'packs/_source/human.yml': { remoteSha: 'a'.repeat(40), localSha256: 'b'.repeat(64) },
+    } }));
+    await expect(new SourceStore(adapter, 'plugins/guided-character-sheet').readSnapshotState(request)).resolves.toMatchObject({ state: 'legacy-pack-only', snapshot });
   });
 
   it('rejects manifest entries with unexpected fields', async () => {
