@@ -1,3 +1,5 @@
+import { parseOfficialMetadata, type OfficialMetadata } from './source-metadata';
+
 export interface SourceTreeRequest {
   owner: string;
   repo: string;
@@ -32,7 +34,7 @@ export async function fetchPinnedSourceBundle(
   request: SourceTreeRequest,
   requestJson: RequestJson,
   fetchText: (url: string) => Promise<string>,
-): Promise<{ snapshot: SourceSnapshot; entries: SourceTreeEntry[] }> {
+): Promise<{ snapshot: SourceSnapshot; entries: SourceTreeEntry[]; metadata: OfficialMetadata }> {
   validateSourceTreeRequest(request);
   const base = `https://api.github.com/repos/${request.owner}/${request.repo}`;
   const commitResponse: unknown = await requestJson(`${base}/commits/${encodeURIComponent(request.branch)}`);
@@ -51,11 +53,18 @@ export async function fetchPinnedSourceBundle(
   }
   for (const path of OFFICIAL_METADATA_PATHS) if (!entries.some((entry) => entry.path === path)) throw new Error(`Missing official source metadata: ${path}`);
   if (!entries.some((entry) => entry.path.startsWith(SOURCE_PREFIX))) throw new Error('Foundry source tree contains no pack records');
-  const systemUrl = pinnedSourceUrl(request, commit, entries.find((entry) => entry.path === 'system.json')!);
-  let system: unknown;
-  try { system = JSON.parse(await fetchText(systemUrl)); } catch { throw new Error('Invalid Foundry system metadata'); }
-  if (!isRecord(system) || typeof system.version !== 'string' || !/^6\.0\.\d+$/.test(system.version)) throw new Error('Unsupported Foundry dnd5e system version');
-  return { snapshot: { owner: request.owner, repo: request.repo, branch: request.branch, commit, systemVersion: system.version }, entries: entries.sort((a, b) => a.path.localeCompare(b.path)) };
+  const fetchMetadataText = async (path: typeof OFFICIAL_METADATA_PATHS[number]): Promise<string> => {
+    const entry = entries.find((candidate) => candidate.path === path);
+    if (entry === undefined) throw new Error(`Missing official source metadata: ${path}`);
+    return fetchText(pinnedSourceUrl(request, commit, entry));
+  };
+  const [systemJson, configSource, localizationJson, licenseText] = await Promise.all([
+    fetchMetadataText('system.json'), fetchMetadataText('module/config.mjs'),
+    fetchMetadataText('lang/en.json'), fetchMetadataText('LICENSE.txt'),
+  ]);
+  const metadata = parseOfficialMetadata({ systemJson, configSource, localizationJson, licenseText, sourceCommit: commit });
+  const snapshot = { owner: request.owner, repo: request.repo, branch: request.branch, commit, systemVersion: metadata.system.version };
+  return { snapshot, entries: entries.sort((a, b) => a.path.localeCompare(b.path)), metadata };
 }
 
 export function pinnedSourceUrl(request: SourceTreeRequest, commit: string, entry: SourceTreeEntry): string {
