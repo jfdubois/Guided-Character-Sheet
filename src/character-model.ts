@@ -1,4 +1,5 @@
 import type { SourceSnapshot } from './source-tree';
+import type { OfficialConfigurationContext } from './official-configuration';
 import { toSpeciesConfigurationSelection, type SpeciesConfigurationSelection, type SpeciesSpellChoiceSelection } from './species-configuration';
 import type { ClassProgressionSelection } from './class-configuration';
 import { isRecord } from './foundry-utils';
@@ -320,16 +321,17 @@ export function withMutableState(document: CharacterDocument, state: MutableChar
   if (!isMutableCharacterState(state)) throw new Error('Invalid mutable character state');
   return { ...current, mutable: structuredClone(state) };
 }
-export function withBackgroundLanguages(document: CharacterDocument, languages: string[], requirement: number | string[] = 2): CharacterDocument {
+export function withBackgroundLanguages(document: CharacterDocument, languages: string[], requirement: number | string[] = 2, official?: OfficialConfigurationContext): CharacterDocument {
   const current = parseCharacterDocument(document);
   if (typeof requirement === 'number') {
     if (current.step !== 'background' || current.background === undefined || !Number.isInteger(requirement) || requirement < 1 || languages.length !== requirement || new Set(languages).size !== languages.length || languages.some((language) => !isSafeLanguageSelector(language))) throw new Error('Invalid background language selection');
     return { ...current, backgroundChoices: { ...(current.backgroundChoices === undefined ? {} : sanitizeBackgroundChoices(current.backgroundChoices)), languages: [...languages] } };
   }
+  if (official === undefined) throw new Error('Official language configuration is required to validate language selectors.');
   const allowedLanguages = requirement;
-  const canonicalLanguages = languages.map(canonicalizeLanguageSelector);
-  const canonicalAllowedLanguages = allowedLanguages.map(canonicalizeLanguageSelector);
-  const semanticLanguages = canonicalLanguages.map((language) => language === null ? '' : languageSelectorKey(language));
+  const canonicalLanguages = languages.map((value) => canonicalizeLanguageSelector(value, official));
+  const canonicalAllowedLanguages = allowedLanguages.map((value) => canonicalizeLanguageSelector(value, official));
+  const semanticLanguages = canonicalLanguages.map((language) => language === null ? '' : languageSelectorKey(language, official));
   if (current.step !== 'background' || current.background === undefined || languages.length !== 2 || new Set(semanticLanguages).size !== languages.length || languages.some((language, index) => !isSafeLanguageSelector(language) || canonicalLanguages[index] === null || semanticLanguages[index] === 'common' || !canonicalAllowedLanguages.includes(canonicalLanguages[index]))) throw new Error('Invalid background language selection');
   return {
     ...current,

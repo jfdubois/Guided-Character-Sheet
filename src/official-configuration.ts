@@ -3,7 +3,7 @@ import { isRecord } from './foundry-utils';
 import type { OfficialMetadata } from './source-metadata';
 
 export interface OfficialSkill { readonly id: string; readonly label?: string; readonly ability: string }
-export interface OfficialLanguage { readonly id: string; readonly label?: string; readonly category: string; readonly categoryLabel?: string; readonly path: readonly string[]; readonly selectable: boolean }
+export interface OfficialLanguage { readonly id: string; readonly label?: string; readonly category: string; readonly categoryLabel?: string; readonly path: readonly string[]; readonly pathLabels: readonly (string | undefined)[]; readonly selectable: boolean }
 export interface OfficialCurrency { readonly label?: string; readonly copperValue: number }
 export interface OfficialPack { readonly name: string; readonly path: string; readonly type: string; readonly label?: string }
 export interface OfficialConfigurationContext {
@@ -56,18 +56,19 @@ export function createOfficialConfigurationContext(metadata: OfficialMetadata, s
     skills.push(Object.freeze({ id, ...(resolved === undefined ? {} : { label: resolved }), ability: raw.ability }));
   }
   const languages: OfficialLanguage[] = [];
-  const visitLanguage = (value: unknown, category: string, categoryLabel: string | undefined, path: string[]): void => {
+  const visitLanguage = (value: unknown, category: string, categoryLabel: string | undefined, path: string[], pathLabels: Array<string | undefined>): void => {
     if (typeof value === 'string') {
       const resolved = resolveLabel(value, `languages.${path.join('.')}`);
-      languages.push(Object.freeze({ id: path[path.length - 1]!, ...(resolved === undefined ? {} : { label: resolved }), category, ...(categoryLabel === undefined ? {} : { categoryLabel }), path: Object.freeze([...path]), selectable: true }));
+      languages.push(Object.freeze({ id: path[path.length - 1]!, ...(resolved === undefined ? {} : { label: resolved }), category, ...(categoryLabel === undefined ? {} : { categoryLabel }), path: Object.freeze([...path]), pathLabels: Object.freeze([...pathLabels, resolved]), selectable: true }));
       return;
     }
     if (!isRecord(value)) {
       diagnostics.push({ key: `languages.${path.join('.')}`, message: 'Official language declaration is malformed.' });
       return;
     }
+    const nodeLabel = typeof value.label === 'string' ? label(value.label) : undefined;
     if (isRecord(value.children)) {
-      for (const [id, child] of Object.entries(value.children)) visitLanguage(child, category, categoryLabel, [...path, id]);
+      for (const [id, child] of Object.entries(value.children)) visitLanguage(child, category, categoryLabel, [...path, id], [...pathLabels, nodeLabel]);
     }
   };
   for (const [category, raw] of Object.entries(metadata.config.languages)) {
@@ -81,7 +82,7 @@ export function createOfficialConfigurationContext(metadata: OfficialMetadata, s
       diagnostics.push({ key: `languages.${category}`, message: 'Official language category has no child declarations.' });
       continue;
     }
-    for (const [id, child] of Object.entries(children)) visitLanguage(child, category, categoryLabel, [category, id]);
+    for (const [id, child] of Object.entries(children)) visitLanguage(child, category, categoryLabel, [category, id], [categoryLabel]);
   }
 
   const currencies: Record<string, OfficialCurrency> = Object.create(null) as Record<string, OfficialCurrency>;

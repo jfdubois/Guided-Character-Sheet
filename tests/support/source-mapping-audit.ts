@@ -8,6 +8,7 @@ import { getEligibleFixedClassTraitGrants } from '../../src/class-proficiency-el
 import { isRecord, stringValues } from '../../src/foundry-utils';
 import { buildSpeciesConfiguration, toSpeciesConfigurationSelection, type SpeciesConfigurationSelection } from '../../src/species-configuration';
 import type { SourceSnapshot } from '../../src/source-tree';
+import { createOfficialConfigurationFixture } from './official-configuration';
 
 export type SourceMappingSeverity = 'error' | 'warning';
 export type SourceMappingStage = 'species' | 'class' | 'background' | 'sheet';
@@ -50,6 +51,7 @@ const AUDIT_SNAPSHOT: SourceSnapshot = {
   commit: '7df9c03977619338725b607eae2fe4efda664028',
   systemVersion: '6.0.0',
 };
+const AUDIT_CONFIGURATION = createOfficialConfigurationFixture(AUDIT_SNAPSHOT);
 
 const SUPPORTED_SPECIES_ADVANCEMENTS = new Set(['AbilityScoreImprovement', 'ItemChoice', 'ItemGrant', 'ScaleValue', 'Size', 'Trait']);
 const SUPPORTED_CLASS_ADVANCEMENTS = new Set(['AbilityScoreImprovement', 'HitPoints', 'ItemChoice', 'ItemGrant', 'ScaleValue', 'Subclass', 'Trait']);
@@ -140,7 +142,7 @@ function auditSheetCombination(species: SpeciesSourceSummary, classSummary: Clas
   };
   const combination = `${species.source.name} / ${classSummary.source.name} / ${background.source.name}`;
   try {
-    const sheet = projectCharacterSheet(document, { species, class: classSummary, background, warnings: [] });
+    const sheet = projectCharacterSheet(document, { configuration: AUDIT_CONFIGURATION, species, class: classSummary, background, warnings: [] });
     const expectedBonus = level === 1 ? 2 : 3;
     const invalid = [
       sheet.identity.species.kind !== 'available' || sheet.identity.species.value !== species.source.name ? 'species identity' : undefined,
@@ -161,7 +163,7 @@ function auditSheetCombination(species: SpeciesSourceSummary, classSummary: Clas
 function auditSpeciesMapping(source: FoundrySourceReference, summary: SpeciesSourceSummary, routes: Map<string, number>): SourceMappingFinding[] {
   const findings: SourceMappingFinding[] = [];
   const maximumLevel = Math.max(1, ...summary.advancements.map((advancement) => advancement.level));
-  const configuration = buildSpeciesConfiguration(summary, AUDIT_SNAPSHOT, maximumLevel);
+  const configuration = buildSpeciesConfiguration(summary, AUDIT_SNAPSHOT, maximumLevel, AUDIT_CONFIGURATION);
   const choices = new Set(configuration.choices.map((choice) => advancementId(choice.key)));
   const spellChoices = new Set(configuration.spellChoices.map((choice) => choice.advancementId));
   const grants = new Set(configuration.grants.flatMap((grant) => summary.advancements.filter((advancement) => grant.key.startsWith(`species:${advancement.id}:`)).map((advancement) => advancement.id)));
@@ -316,7 +318,7 @@ function auditBackgroundMapping(source: FoundrySourceReference, summary: Awaited
 }
 
 function speciesDocument(summary: SpeciesSourceSummary, feature: SpeciesFeatureSummary, entitlement: SpeciesFeatureEntitlement, level: number): CharacterDocument {
-  const configuration = buildSpeciesConfiguration(summary, AUDIT_SNAPSHOT, Math.max(level, entitlement.level));
+  const configuration = buildSpeciesConfiguration(summary, AUDIT_SNAPSHOT, Math.max(level, entitlement.level), AUDIT_CONFIGURATION);
   const selection = toSpeciesConfigurationSelection(configuration);
   entitleSpeciesFeature(selection, feature, entitlement);
   return {

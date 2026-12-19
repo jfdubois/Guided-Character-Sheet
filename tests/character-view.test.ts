@@ -1,12 +1,23 @@
 import { TFile } from 'obsidian';
 import { describe, expect, it, vi } from 'vitest';
-import { CharacterView, shouldConfirmRulesetReset, updateClassLevelDraft, collectFinalizationSpellUses, createAbilityScoreUpdate, getBackgroundFeatureCallouts, getBackgroundLanguageOptions, getBackgroundOverview, getBackgroundRenderState, getCharacterCreationSections, getCharacterRenderState, getClassFeatureCallouts, getClassChoiceHeading, getSelectedOriginId, getSpeciesFeatureCallouts, getSpeciesRenderState, getVisibleSpeciesTraitValues, renderSpeciesConfigurationControls, getClassRenderState, getClassChoiceLabel, renderClassConfigurationControls, renderClassChoiceDetails, classChoiceDisplayOptionFromSource, getSelectedBackgroundLanguageValues, getBackgroundAbilityControlState, renderBackgroundAbilityControls, renderBackgroundGrantedFeatControls, validateCharacterCreationReadiness, shouldRenderClassFeatureSelections, resolveToolLabels, resolveWeaponLabels, getKnownLanguageKeys } from '../src/character-view';
-import { buildSpeciesConfiguration, createSpeciesConfiguration, toSpeciesConfigurationSelection } from '../src/species-configuration';
+import { CharacterView, shouldConfirmRulesetReset, updateClassLevelDraft, collectFinalizationSpellUses, createAbilityScoreUpdate, getBackgroundFeatureCallouts, getBackgroundLanguageOptions as getBackgroundLanguageOptionsCore, getBackgroundOverview as getBackgroundOverviewCore, getBackgroundRenderState, getCharacterCreationSections, getCharacterRenderState, getClassFeatureCallouts, getClassChoiceHeading, getSelectedOriginId, getSpeciesFeatureCallouts, getSpeciesRenderState as getSpeciesRenderStateCore, getVisibleSpeciesTraitValues, renderSpeciesConfigurationControls as renderSpeciesConfigurationControlsCore, getClassRenderState, getClassChoiceLabel, renderClassConfigurationControls as renderClassConfigurationControlsCore, renderClassChoiceDetails, classChoiceDisplayOptionFromSource, getSelectedBackgroundLanguageValues as getSelectedBackgroundLanguageValuesCore, getBackgroundAbilityControlState, renderBackgroundAbilityControls, renderBackgroundGrantedFeatControls, validateCharacterCreationReadiness as validateCharacterCreationReadinessCore, shouldRenderClassFeatureSelections, resolveToolLabels, resolveWeaponLabels, getKnownLanguageKeys as getKnownLanguageKeysCore } from '../src/character-view';
+import { buildSpeciesConfiguration as buildSpeciesConfigurationCore, createSpeciesConfiguration, toSpeciesConfigurationSelection } from '../src/species-configuration';
+import { officialConfigurationFixture } from './support/official-configuration';
 import type { BackgroundSourceSummary, ClassSourceSummary, SpeciesSourceSummary } from '../src/character-sources';
 import type { CharacterSheetSources } from '../src/character-sheet-model';
 import type { FoundryItemSummary, FoundrySourceReference, FoundrySpellSummary } from '../src/foundry-source-catalog';
 import { createCharacterDocument, parseCharacterDocument, withBackgroundGrantedFeat, withClassProgression, withOrigin, withRuleset, type CharacterDocument } from '../src/character-model';
 import { createDefaultAbilityScores } from '../src/ability-scores';
+
+function buildSpeciesConfiguration(summary: Parameters<typeof buildSpeciesConfigurationCore>[0], snapshot: Parameters<typeof buildSpeciesConfigurationCore>[1], targetLevel = 1) { return buildSpeciesConfigurationCore(summary, snapshot, targetLevel, officialConfigurationFixture); }
+function getBackgroundLanguageOptions(summary: Parameters<typeof getBackgroundLanguageOptionsCore>[0]) { return getBackgroundLanguageOptionsCore(summary, officialConfigurationFixture); }
+function getBackgroundOverview(state: Parameters<typeof getBackgroundOverviewCore>[0]) { return getBackgroundOverviewCore(state, officialConfigurationFixture); }
+function getSpeciesRenderState(document: Parameters<typeof getSpeciesRenderStateCore>[0], summary: Parameters<typeof getSpeciesRenderStateCore>[1], configuration?: Parameters<typeof getSpeciesRenderStateCore>[2]) { return getSpeciesRenderStateCore(document, summary, configuration, officialConfigurationFixture); }
+function getSelectedBackgroundLanguageValues(options: Parameters<typeof getSelectedBackgroundLanguageValuesCore>[0], selected: string[]) { return getSelectedBackgroundLanguageValuesCore(options, selected, officialConfigurationFixture); }
+function validateCharacterCreationReadiness(document: Parameters<typeof validateCharacterCreationReadinessCore>[0], sources: CharacterSheetSources) { return validateCharacterCreationReadinessCore(document, { ...sources, configuration: officialConfigurationFixture }); }
+function getKnownLanguageKeys(document: Parameters<typeof getKnownLanguageKeysCore>[0], sources: CharacterSheetSources) { return getKnownLanguageKeysCore(document, { ...sources, configuration: officialConfigurationFixture }); }
+function renderClassConfigurationControls(root: Parameters<typeof renderClassConfigurationControlsCore>[0], configuration: Parameters<typeof renderClassConfigurationControlsCore>[1], onChange: Parameters<typeof renderClassConfigurationControlsCore>[2], onlyAdvancementId?: Parameters<typeof renderClassConfigurationControlsCore>[3], spellQuery?: Parameters<typeof renderClassConfigurationControlsCore>[4], resolvedPools?: Parameters<typeof renderClassConfigurationControlsCore>[5], expertise: Parameters<typeof renderClassConfigurationControlsCore>[6] = [], training: Parameters<typeof renderClassConfigurationControlsCore>[7] = [], known: Parameters<typeof renderClassConfigurationControlsCore>[8] = new Set()) { return renderClassConfigurationControlsCore(root, configuration, onChange, onlyAdvancementId, spellQuery, resolvedPools, expertise, training, known, officialConfigurationFixture); }
+function renderSpeciesConfigurationControls(root: Parameters<typeof renderSpeciesConfigurationControlsCore>[0], state: Parameters<typeof renderSpeciesConfigurationControlsCore>[1], configuration: Parameters<typeof renderSpeciesConfigurationControlsCore>[2], onChange: Parameters<typeof renderSpeciesConfigurationControlsCore>[3], known: Parameters<typeof renderSpeciesConfigurationControlsCore>[4] = new Set()) { return renderSpeciesConfigurationControlsCore(root, state, configuration, onChange, known, officialConfigurationFixture); }
 import { buildClassConfiguration, restoreClassConfiguration, setClassSelection, toClassProgressionSelection, validateClassConfiguration, type ClassAdvancementSelection } from '../src/class-configuration';
 import { buildBackgroundAbilityConfiguration, type BackgroundAbilitySelection } from '../src/background-ability-configuration';
 import type { SpellChoice } from '../src/spell-configuration';
@@ -20,6 +31,18 @@ import { isRecord } from '../src/foundry-utils';
 import { applyCharacterLevelDraft } from '../src/character-level-change';
 
 const snapshot = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', commit: 'a'.repeat(40), systemVersion: '6.0.0' };
+
+describe('source runtime replacement', () => {
+  it('swaps the reader, index, and official context as one view runtime', () => {
+    const previousReader = {};
+    const previousIndex = {};
+    const nextReader = {};
+    const nextIndex = {};
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { opened: false, sourceReader: previousReader, sourceIndex: previousIndex, configuration: undefined });
+    (CharacterView.prototype.replaceSourceRuntime as (this: Record<string, unknown>, reader: unknown, index: unknown, configuration: unknown) => void).call(view, nextReader, nextIndex, officialConfigurationFixture);
+    expect(view).toMatchObject({ sourceReader: nextReader, sourceIndex: nextIndex, configuration: officialConfigurationFixture });
+  });
+});
 
 describe('weapon source labels', () => {
   it('resolves distinct proficiency selectors to one pinned weapon name', async () => {
@@ -77,7 +100,7 @@ function completeDocument(overrides: Partial<CharacterDocument> = {}): Character
 }
 
 function completeSources(background: BackgroundSourceSummary = acolyteSummary): CharacterSheetSources {
-  return { species: { source: { sourcePath: creationOrigin.sourcePath, pack: 'dnd5e.origins24', type: 'race', id: 'elf', identifier: 'elf', name: 'Elf' }, ruleset: '2024', advancements: [] }, class: { source: { sourcePath: creationClass.sourcePath, pack: 'dnd5e.classes24', type: 'class', id: 'fighter', identifier: 'fighter', name: 'Fighter' }, ruleset: '2024', hitDie: 'd10', advancements: [] }, background, warnings: [] };
+  return { configuration: officialConfigurationFixture, species: { source: { sourcePath: creationOrigin.sourcePath, pack: 'dnd5e.origins24', type: 'race', id: 'elf', identifier: 'elf', name: 'Elf' }, ruleset: '2024', advancements: [] }, class: { source: { sourcePath: creationClass.sourcePath, pack: 'dnd5e.classes24', type: 'class', id: 'fighter', identifier: 'fighter', name: 'Fighter' }, ruleset: '2024', hitDie: 'd10', advancements: [] }, background, warnings: [] };
 }
 
 describe('character view render state', () => {
@@ -158,7 +181,7 @@ describe('character view render state', () => {
     const rendered: string[] = [];
     const root = createDropdownTestRoot([], rendered);
     const renderClassTraits = (CharacterView.prototype as unknown as { renderClassTraits(root: HTMLElement, state: unknown): void }).renderClassTraits;
-    renderClassTraits.call({}, root as unknown as HTMLElement, {
+    renderClassTraits.call({ configuration: officialConfigurationFixture }, root as unknown as HTMLElement, {
       kind: 'class-summary', hitDie: 'd8', proficiencies: {
         armor: ['armor:lgt'], savingThrows: ['saves:dex', 'saves:int'],
         weapons: ['weapon:sim', 'weapon:mar:handcrossbow', 'weapon:mar:rapier', 'weapon:mar:scimitar', 'weapon:mar:shortsword', 'weapon:mar:whip', 'weapon:rapier'],
@@ -583,7 +606,7 @@ describe('character view render state', () => {
     expect(known).toEqual(new Set(['common', 'elvish']));
     const selects: DropdownTestSelect[] = [];
     const renderLanguages = (CharacterView.prototype as unknown as { renderBackgroundLanguageChoice(root: HTMLElement, summary: BackgroundSourceSummary, selected: string[], count: number, known: ReadonlySet<string>): void }).renderBackgroundLanguageChoice;
-    renderLanguages.call({ queueUpdate: () => undefined }, createDropdownTestRoot(selects) as unknown as HTMLElement, source, [], 1, known);
+    renderLanguages.call({ configuration: officialConfigurationFixture, queueUpdate: () => undefined }, createDropdownTestRoot(selects) as unknown as HTMLElement, source, [], 1, known);
     expect(selects[0]?.options.some((option) => option.value === 'languages:standard:elvish')).toBe(false);
   });
   it('ignores species language grants above the saved creation level in filtering and finalization', () => {
@@ -816,7 +839,7 @@ describe('character view render state', () => {
   it('displays a selected 2024 background constitution bonus in the ability breakdown', async () => {
     const document = completeDocument({ backgroundChoices: { abilityScores: { advancementId: 'asi', assignments: { con: 2, dex: 1 } } } });
     const root = createViewRenderRoot();
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, { document, sourceIndex: { getSpeciesSummary: async () => completeSources().species!, getClassSummary: async () => completeSources().class!, getBackgroundSummary: async () => ({ ...acolyteSummary, abilityScores: { advancementId: 'asi', points: 3, cap: 2, locked: [] } }) } });
     await (CharacterView.prototype as unknown as { renderAbilityScoresStep(this: Record<string, unknown>, root: HTMLElement): Promise<void> }).renderAbilityScoresStep.call(view, root.root as unknown as HTMLElement);
     expect(root.text).toContain('Background: Dexterity +1, Constitution +2');
@@ -1212,7 +1235,7 @@ describe('character view render state', () => {
       return node;
     };
     const root = makeNode();
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, {
       document,
       activeSection: 'class',
@@ -1247,7 +1270,7 @@ describe('character view render state', () => {
   it('does not ask for the Wizard package’s sole nested Staff choice', () => {
     const selects: DropdownTestSelect[] = [];
     const root = createDropdownTestRoot(selects);
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     const summary = { roots: [{ nodeId: 'package', type: 'OR', diagnostics: [], children: [
       { nodeId: 'equipment', type: 'AND', diagnostics: [], children: [{ nodeId: 'focus', type: 'OR', diagnostics: [], children: [{ nodeId: 'staff', type: 'linked', diagnostics: [], item: { sourcePath: 'staff.yml', pack: 'test', type: 'equipment', id: 'staff', name: 'Staff' }, quantity: 1 }] }] },
       { nodeId: 'wealth', type: 'currency', diagnostics: [], currency: { denomination: 'gp', amount: 55 } },
@@ -1586,7 +1609,7 @@ describe('character view render state', () => {
     const file = new TFile();
     file.path = 'Characters/ayla.json';
     const openRoot = createViewRenderRoot();
-    const openView = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const openView = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(openView, {
       document,
       file,
@@ -1608,7 +1631,7 @@ describe('character view render state', () => {
     expect(openRoot.text).not.toContain('Build your character one choice at a time.');
 
     const createRoot = createViewRenderRoot();
-    const createView = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const createView = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(createView, {
       document: createCharacterDocument('Draft', snapshot),
       file,
@@ -1631,7 +1654,7 @@ describe('character view render state', () => {
     const root = createViewRenderRoot();
     const requestedPaths: string[] = [];
     const update = vi.fn();
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, {
       document,
       file,
@@ -1658,7 +1681,7 @@ describe('character view render state', () => {
     const file = new TFile();
     file.path = 'Characters/ayla.json';
     const root = createViewRenderRoot();
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, {
       document,
       file,
@@ -1685,7 +1708,7 @@ describe('character view render state', () => {
     const file = new TFile(); file.path = 'Characters/ayla.json';
     const update = vi.fn();
     const searchSpells = vi.fn(async ({ query }: { query: string }) => query === 'Guidance' ? [{ ...backgroundGood, ruleset: '2024' as const, level: 0, spellLists: [], ritual: false }] : query === 'Light' ? [{ ...good, ruleset: '2024' as const, level: 0, spellLists: [], ritual: false }] : []);
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, { document, file, store: { update }, sourceIndex: {
       getSpeciesSummary: async () => ({ source: { sourcePath: document.origin.sourcePath, pack: 'p', type: 'race', id: 'elf', name: 'Elf' }, ruleset: '2024' as const, advancements: [] }),
       getClassSummary: async () => createSheetClassSummary(document),
@@ -1708,7 +1731,7 @@ describe('character view render state', () => {
     file.path = 'Characters/ayla.json';
     const root = createViewRenderRoot();
     const getItemSummary = vi.fn();
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, {
       document,
       file,
@@ -1977,7 +2000,7 @@ describe('character view render state', () => {
     }).renderBackgroundLanguageChoice;
 
     renderBackgroundLanguageChoice.call(
-      { queueUpdate: () => undefined },
+      { queueUpdate: () => undefined, configuration: officialConfigurationFixture },
       root as unknown as HTMLElement,
       ['languages:standard:common', 'languages:standard:elvish', 'languages:standard:dwarvish'],
       ['languages:standard:common'],
@@ -2177,7 +2200,7 @@ describe('character view render state', () => {
     const root = createDropdownTestRoot(selects, textNodes);
     let pending: ((value: typeof document) => typeof document) | undefined;
     let equipmentCommit: ((selection: unknown) => void) | undefined;
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, {
       document,
       activeSection: 'class',
@@ -2234,7 +2257,7 @@ describe('character view render state', () => {
     const original = withOrigin(withRuleset(createCharacterDocument('New character', snapshot), '2024'), { sourcePath: 'packs/_source/origins24/species/elf.yml', identifier: 'elf', id: 'elf-id' });
     let updated = original;
     const root = createViewRenderRoot();
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, {
       document: original,
       sourceReader: { listOrigins: async () => [] },
@@ -2271,7 +2294,7 @@ describe('character view render state', () => {
     const file = new TFile();
     file.path = 'Characters/ayla.json';
     const root = createViewRenderRoot();
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, {
       document: persisted,
       file,
@@ -2326,7 +2349,7 @@ describe('character view render state', () => {
     let writes = 0;
     let finishFirstWrite: (() => void) | undefined;
     const firstWrite = new Promise<void>((resolve) => { finishFirstWrite = resolve; });
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, {
       file,
       document: persisted,
@@ -2491,7 +2514,7 @@ describe('character view render state', () => {
       preparedSpells: [], inventory: { items: [], currency: { pp: 1, gp: 2, ep: 0, sp: 0, cp: 0 } },
       equipmentStatus: [], resources: [],
     };
-    const context = { queueUpdate: (update: (current: CharacterDocument) => CharacterDocument) => {
+    const context = { configuration: officialConfigurationFixture, queueUpdate: (update: (current: CharacterDocument) => CharacterDocument) => {
       document = { ...document, mutable: { ...document.mutable!, inventory: { ...document.mutable!.inventory, currency: { ...document.mutable!.inventory.currency, cp: 4 } } } };
       document = update(document);
     } };
@@ -2589,7 +2612,7 @@ describe('character view render state', () => {
     ];
     const file = new TFile(); file.path = 'Characters/ayla.json';
     const update = vi.fn(async (_file: TFile, apply: (value: CharacterDocument) => CharacterDocument) => apply(document));
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, { document, file, flushPendingUpdate: async () => undefined, leaf: { setViewState: async () => undefined }, loadFromState: async () => undefined, contentEl: { empty: () => undefined, createDiv: () => undefined }, store: { update }, sourceIndex: { getSpeciesSummary: async () => ({ source: { sourcePath: document.origin.sourcePath, pack: 'dnd5e.origins24', type: 'race', id: 'dwarf-id', identifier: 'dwarf', name: 'Dwarf' }, ruleset: '2024' as const, advancements: [{ id: 'ancestry', type: 'ItemChoice', level: 1, hint: '', automatic: false, dependencies: [{ uuid: 'other-feature', source: { sourcePath: 'packs/_source/features/other.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'other', name: 'Other' } }, { uuid: 'unselected-feature', source: { sourcePath: 'packs/_source/features/unselected.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'unselected', name: 'Unselected' } }], raw: { configuration: { choices: 1, pool: ['other-feature', 'unselected-feature'] } } }], features: [{ advancementId: 'toughness', level: 1, automatic: true, source: { sourcePath: 'packs/_source/origins24/species/traits/dwarf/dwarven-toughness.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'dwarven-toughness', identifier: 'dwarven-toughness', name: 'Dwarven Toughness' }, hitPointModifiers: [{ perLevel: 1, source: { sourcePath: 'packs/_source/origins24/species/traits/dwarf/dwarven-toughness.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'dwarven-toughness', identifier: 'dwarven-toughness', name: 'Dwarven Toughness' } }] }, { advancementId: 'breath', level: 1, automatic: true, source: { sourcePath: 'packs/_source/features/breath-weapon.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'breath', name: 'Breath Weapon' }, uses: { maximum: '@prof', recovery: [{ period: 'lr' }] } }, { advancementId: 'unselected', level: 1, selection: { key: 'species:ancestry', value: 'unselected-feature' }, source: { sourcePath: 'packs/_source/features/unselected.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'unselected', name: 'Unselected' }, uses: { maximum: 1, recovery: [{ period: 'lr' }] } }, { advancementId: 'future', level: 5, automatic: true, source: { sourcePath: 'packs/_source/features/future.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'future', name: 'Future' }, uses: { maximum: 1, recovery: [{ period: 'lr' }] } }] }), getClassSummary: async () => classSummary, getBackgroundSummary: async () => ({ ...createSheetBackgroundSummary(document), abilityScores: { advancementId: 'asi', points: 3, cap: 2, locked: [] } }) } });
     await (CharacterView.prototype as unknown as { finalizeCharacter(this: Record<string, unknown>): Promise<void> }).finalizeCharacter.call(view);
     const written = update.mock.results[0]?.value;
@@ -2617,7 +2640,7 @@ describe('character view render state', () => {
     const file = new TFile(); file.path = 'Characters/mastery.json';
     const renderUnavailable = vi.fn();
     const update = vi.fn();
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, { document, file, flushPendingUpdate: async () => undefined, loadCharacterSheetSources: async () => sources, renderUnavailable, store: { update: async () => { update(); return document; } }, leaf: { setViewState: async () => undefined }, loadFromState: async () => undefined, sourceIndex: { resolveSelector: async () => [{ sourcePath: 'warhammer.yml', pack: 'test', type: 'weapon', id: 'warhammer', identifier: 'warhammer', name: 'Warhammer', ruleset: '2024', itemType: 'weapon', category: 'martialM', subcategory: 'warhammer', mastery: 'push', magic: false, equippable: true, properties: [] }], getSpeciesSummary: async () => sources.species, getClassSummary: async () => sources.class, getBackgroundSummary: async () => sources.background } });
 
     await (CharacterView.prototype as unknown as { finalizeCharacter(this: Record<string, unknown>): Promise<void> }).finalizeCharacter.call(view);
@@ -2651,7 +2674,7 @@ describe('character view render state', () => {
     document.inventory = { items: [], currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 } };
     const file = new TFile(); file.path = 'Characters/ayla.json';
     const update = vi.fn();
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, { document, file, flushPendingUpdate: async () => undefined, store: { update }, sourceIndex: { getSpeciesSummary: async () => { throw new Error('missing species'); }, getClassSummary: async () => createSheetClassSummary(document), getBackgroundSummary: async () => createSheetBackgroundSummary(document) }, renderUnavailable: vi.fn() });
     await (CharacterView.prototype as unknown as { finalizeCharacter(this: Record<string, unknown>): Promise<void> }).finalizeCharacter.call(view);
     expect(update).not.toHaveBeenCalled();
@@ -2664,7 +2687,7 @@ describe('character view render state', () => {
     const file = new TFile(); file.path = 'Characters/ayla.json';
     const update = vi.fn();
     const root = createViewRenderRoot();
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, {
       document,
       file,
@@ -2703,7 +2726,7 @@ describe('character view render state', () => {
     const file = new TFile(); file.path = 'Characters/ayla.json';
     let finalized: CharacterDocument | undefined;
     const update = vi.fn(async (_file: TFile, apply: (value: CharacterDocument) => CharacterDocument) => { finalized = apply(document); return finalized; });
-    const view = Object.create(CharacterView.prototype) as Record<string, unknown>;
+    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
     Object.assign(view, {
       document,
       file,
@@ -2843,7 +2866,7 @@ describe('completed character draft editing', () => {
   it('keeps the current ruleset control in Identity for an existing selection', async () => {
     const document = completeDocument();
     const selects: Array<{ value: string; options: Array<{ value: string; selected: boolean }>; handlers: Array<() => void> }> = [];
-    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const view = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       document,
       queueUpdate: vi.fn(),
     });
@@ -2859,7 +2882,7 @@ describe('completed character draft editing', () => {
     const document = completeDocument();
     const selects: Array<{ value: string; options: Array<{ value: string; selected: boolean }>; handlers: Array<() => void> }> = [];
     const queueUpdate = vi.fn();
-    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const view = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       document,
       app: {},
       completedEditMode: false,
@@ -2897,7 +2920,7 @@ describe('completed character draft editing', () => {
     const replacement = { sourcePath: 'packs/_source/classes24/wizard/wizard.yml', identifier: 'wizard', id: 'wizard-id', name: 'Wizard', ruleset: '2024' as const };
     const selects: Array<{ value: string; options: Array<{ value: string; selected: boolean }>; handlers: Array<() => void> }> = [];
     const selectClass = vi.fn();
-    const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const view = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       document,
       app: {},
       completedEditMode: false,
@@ -2938,7 +2961,7 @@ describe('completed character draft editing', () => {
     const summary = draftLevelSummary();
     let comparisonHitPoints = structuredClone(saved.classHitPoints ?? []);
     const writes = vi.fn();
-    const context = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const context = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       document: saved,
       completedEditMode: true,
       opened: true,
@@ -2991,7 +3014,7 @@ describe('completed character draft editing', () => {
       persisted = update(structuredClone(persisted));
       return persisted;
     });
-    const context = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const context = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       file: { path: 'Characters/ayla.json' }, document: structuredClone(saved), savedDocument: structuredClone(saved),
       completedEditMode: true, conflict: false, opened: true, pendingUpdate: undefined, flushInProgress: undefined,
       inactiveClassHitPoints: comparisonHitPoints, draftClassHitPoints: structuredClone(comparisonHitPoints),
@@ -3117,7 +3140,7 @@ describe('completed character draft editing', () => {
     draft.classProgressions![0]!.targetLevel = 2;
     delete draft.classHitPoints;
     const persisted = JSON.stringify(saved);
-    const context = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const context = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       file: { path: 'Characters/ayla.md' }, savedDocument: saved, document: draft,
       completedEditMode: true, conflict: false, pendingUpdate: undefined, flushInProgress: undefined,
       loadCharacterSheetSources: vi.fn(async () => { throw new Error('Missing class hit-point entry for level 2.'); }),
@@ -3144,7 +3167,7 @@ describe('completed character draft editing', () => {
 
   it('shows Delete only for an existing character and the mode-specific completion action on the right', () => {
     const newRoot = createViewRenderRoot();
-    const draft = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const draft = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       document: createCharacterDocument('Draft', snapshot), completedEditMode: false, newCharacterSession: true,
       finalizeCharacter: vi.fn(), cancelNewCharacter: vi.fn(),
     });
@@ -3158,7 +3181,7 @@ describe('completed character draft editing', () => {
     expect(draft.cancelNewCharacter).toHaveBeenCalledOnce();
 
     const editRoot = createViewRenderRoot();
-    const edit = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const edit = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       document: completeDocument(), completedEditMode: true, conflict: false,
       applyCharacterDraft: vi.fn(), cancelCharacterDraft: vi.fn(), confirmDeleteCharacter: vi.fn(),
     });
@@ -3169,7 +3192,7 @@ describe('completed character draft editing', () => {
     expect(edit.confirmDeleteCharacter).toHaveBeenCalledOnce();
 
     const resumedRoot = createViewRenderRoot();
-    const resumed = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const resumed = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       document: createCharacterDocument('Saved draft', snapshot), completedEditMode: false, newCharacterSession: false,
       closeExistingDraft: vi.fn(), confirmDeleteCharacter: vi.fn(),
     });
@@ -3185,7 +3208,7 @@ describe('completed character draft editing', () => {
     const file = new TFile();
     file.path = 'Characters/new.json';
     const draft = createCharacterDocument('New', snapshot);
-    const context = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const context = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       viewState: { mode: 'create', filePath: file.path }, file: new TFile(),
       completedEditMode: true, savedDocument: completeDocument(), draftApplyError: 'Old error',
       app: { vault: { getFileByPath: () => file } }, store: { read: async () => draft },
@@ -3199,7 +3222,7 @@ describe('completed character draft editing', () => {
 
   it('keeps creation controls and creation instructions out of the edit summary', () => {
     const root = createViewRenderRoot();
-    const edit = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const edit = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       document: completeDocument(), completedEditMode: true,
     });
     (CharacterView.prototype as unknown as { renderInventoryStep(this: typeof edit, root: HTMLElement): void }).renderInventoryStep.call(edit, root.root as unknown as HTMLElement);
@@ -3213,7 +3236,7 @@ describe('completed character draft editing', () => {
     const trashFile = vi.fn(async () => undefined);
     const loadFromState = vi.fn(async () => undefined);
     const setViewState = vi.fn(async () => { await loadFromState(); });
-    const context = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const context = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       file, document: createCharacterDocument('Draft', snapshot), completedEditMode: false, newCharacterSession: true,
       app: { fileManager: { trashFile } }, leaf: { setViewState },
       flushPendingUpdate: async () => undefined, loadFromState,
@@ -3230,7 +3253,7 @@ describe('completed character draft editing', () => {
     file.path = 'Characters/draft.json';
     const trashFile = vi.fn(async () => undefined);
     const setViewState = vi.fn(async () => undefined);
-    const context = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const context = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       file, document: createCharacterDocument('Draft', snapshot), newCharacterSession: false,
       app: { fileManager: { trashFile } }, leaf: { setViewState }, flushPendingUpdate: async () => undefined,
     });
@@ -3243,7 +3266,7 @@ describe('completed character draft editing', () => {
     const file = new TFile();
     file.path = 'Characters/ayla.json';
     const trashFile = vi.fn(async () => undefined);
-    const context = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const context = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       file, document: completeDocument(), completedEditMode: true, app: { fileManager: { trashFile } },
       flushPendingUpdate: async () => undefined, leaf: { setViewState: async () => undefined },
       loadFromState: async () => undefined, renderUnavailable: vi.fn(),
@@ -3262,7 +3285,7 @@ describe('completed character draft editing', () => {
     const file = new TFile();
     file.path = 'Characters/draft.json';
     const trashFile = vi.fn(async () => undefined);
-    const context = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const context = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       file, document: createCharacterDocument('Draft', snapshot), completedEditMode: false, newCharacterSession: false,
       app: { fileManager: { trashFile } }, flushPendingUpdate: async () => undefined,
       leaf: { setViewState: async () => undefined },
@@ -3280,7 +3303,7 @@ describe('completed character draft editing', () => {
   it('does not offer deletion for a newly started unfinished character', () => {
     const file = new TFile();
     file.path = 'Characters/draft.json';
-    const context = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, {
+    const context = Object.assign(Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture }), {
       file, document: createCharacterDocument('Draft', snapshot), completedEditMode: false, newCharacterSession: true,
       app: {},
     });

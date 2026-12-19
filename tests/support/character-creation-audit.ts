@@ -17,6 +17,7 @@ import { languageSelectorKey } from '../../src/foundry-source-catalog';
 import { emptyInventory, flattenSelectedEquipment, mergeInventories, type CharacterInventory, type EquipmentSelection, type InventoryCurrency } from '../../src/inventory';
 import { buildSpeciesConfiguration, setSpeciesSize, setSpeciesSpellcastingAbility, toSpeciesConfigurationSelection } from '../../src/species-configuration';
 import type { SourceSnapshot } from '../../src/source-tree';
+import { createOfficialConfigurationFixture } from './official-configuration';
 import { stringValues } from '../../src/foundry-utils';
 
 export type AuditCategory = 'eligibility' | 'choice' | 'equipment' | 'selector' | 'presentation' | 'resolution' | 'calculation';
@@ -134,6 +135,7 @@ const AUDIT_SNAPSHOT: SourceSnapshot = {
   commit: '7df9c03977619338725b607eae2fe4efda664028',
   systemVersion: '6.0.0',
 };
+const AUDIT_CONFIGURATION = createOfficialConfigurationFixture(AUDIT_SNAPSHOT);
 const ABILITY_IDS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
 export function createAuditFinding(input: AuditFindingInput): AuditFinding {
@@ -275,7 +277,7 @@ export async function buildLevelOneCreationSheetProjection(index: SourceIndex, i
   const representativeClass = representativeClassSource === undefined ? undefined : await index.getClassSummary('2024', representativeClassSource.sourcePath);
   for (const source of speciesSources) {
     const summary = await index.getSpeciesSummary('2024', source.sourcePath);
-    let configuration = buildSpeciesConfiguration(summary, AUDIT_SNAPSHOT);
+    let configuration = buildSpeciesConfiguration(summary, AUDIT_SNAPSHOT, 1, AUDIT_CONFIGURATION);
     const size = configuration.size;
     if (size !== undefined) {
       if (size.selected === undefined) configuration = setSpeciesSize(configuration, size.options[0]!);
@@ -315,7 +317,7 @@ export async function buildLevelOneCreationSheetProjection(index: SourceIndex, i
       const state = createFinalizedMutableCharacterState(emptyInventory(), { classSourcePath: 'audit', classHitDie: 'd8', constitutionModifier: 0, spellSlots: [], permanentHitPointModifiers: hitPointModifiers.map((modifier) => ({ perLevel: modifier.perLevel, sourcePath: modifier.source.sourcePath })) });
       for (const expected of inventory.hpEffects.filter((entry) => entry.sourcePath === source.sourcePath)) if (state.hitPoints?.maximum === 8 + expected.value) projection.hpEffects!.push({ ...expected });
     }
-    const sheet = representativeClass === undefined ? undefined : projectCharacterSheet({ ...speciesDocument, speciesConfiguration: toSpeciesConfigurationSelection(configuration), classProgressions: [{ class: { sourcePath: representativeClass.source.sourcePath, identifier: representativeClass.source.identifier ?? '', id: representativeClass.source.id }, targetLevel: 1, selections: [] }] }, { species: summary, class: representativeClass, warnings: [] });
+    const sheet = representativeClass === undefined ? undefined : projectCharacterSheet({ ...speciesDocument, speciesConfiguration: toSpeciesConfigurationSelection(configuration), classProgressions: [{ class: { sourcePath: representativeClass.source.sourcePath, identifier: representativeClass.source.identifier ?? '', id: representativeClass.source.id }, targetLevel: 1, selections: [] }] }, { configuration: AUDIT_CONFIGURATION, species: summary, class: representativeClass, warnings: [] });
     for (const expected of inventory.advantageAnnotations.filter((entry) => entry.sourcePath === source.sourcePath)) if (sheet !== undefined && expected.abilities.every((ability) => sheet.savingThrows.find((row) => row.ability === ability)?.annotations?.some((annotation) => annotation.marker === 'A'))) projection.advantageAnnotations!.push({ ...expected });
   }
   const classSources = await index.listClasses('2024');
@@ -341,7 +343,7 @@ export async function buildLevelOneCreationSheetProjection(index: SourceIndex, i
     const classSummary = await index.getClassSummary('2024', source.sourcePath);
     const auditSpecies = await index.getSpeciesSummary('2024', (await index.listSpecies('2024'))[0]!.sourcePath);
     const auditBackground = await index.getBackgroundSummary('2024', (await index.listBackgrounds('2024'))[0]!.sourcePath);
-    const sheet = projectCharacterSheet({ ...withRuleset(createCharacterDocument('Audit character', AUDIT_SNAPSHOT), '2024'), classProgressions: [progression], abilityScores: createDefaultAbilityScores() }, { species: auditSpecies, class: classSummary, background: auditBackground, warnings: [] });
+    const sheet = projectCharacterSheet({ ...withRuleset(createCharacterDocument('Audit character', AUDIT_SNAPSHOT), '2024'), classProgressions: [progression], abilityScores: createDefaultAbilityScores() }, { configuration: AUDIT_CONFIGURATION, species: auditSpecies, class: classSummary, background: auditBackground, warnings: [] });
     const projected = selected.every((skill) => {
       const row = sheet.skills.find((candidate) => candidate.key === skill.slice('skills:'.length));
       return row?.training?.kind === 'available' && row.training.value === 2;
@@ -436,9 +438,9 @@ export function auditProfileFixture(fixture: AuditProfileFixture): AuditFinding[
       }));
     }
   }
-  const availableLanguages = fixture.availableLanguageValues ?? getBackgroundLanguageOptions({ languages: fixture.knownLanguages ?? [], languageChoices: (fixture.languagePools ?? []).map((pool) => ({ count: 2, pool: [pool] })) }).map((option) => option.value);
-  const availableKeys = new Set(availableLanguages.map(languageSelectorKey));
-  const overlaps = [...new Set((fixture.knownLanguages ?? []).filter((language) => availableKeys.has(languageSelectorKey(language))))];
+  const availableLanguages = fixture.availableLanguageValues ?? getBackgroundLanguageOptions({ languages: fixture.knownLanguages ?? [], languageChoices: (fixture.languagePools ?? []).map((pool) => ({ count: 2, pool: [pool] })) }, AUDIT_CONFIGURATION).map((option) => option.value);
+  const availableKeys = new Set(availableLanguages.map((language) => languageSelectorKey(language, AUDIT_CONFIGURATION)));
+  const overlaps = [...new Set((fixture.knownLanguages ?? []).filter((language) => availableKeys.has(languageSelectorKey(language, AUDIT_CONFIGURATION))))];
   if (overlaps.length > 0) {
     findings.push(createAuditFinding({
       invariant: 'selector.known-language-overlap', category: 'selector', stage: sourceStage,
@@ -564,7 +566,7 @@ export async function audit2024CharacterCreation(index: SourceIndex, backgroundA
   for (const source of speciesSources) {
     try {
       const summary = await index.getSpeciesSummary('2024', source.sourcePath);
-      const configuration = buildSpeciesConfiguration(summary, AUDIT_SNAPSHOT);
+      const configuration = buildSpeciesConfiguration(summary, AUDIT_SNAPSHOT, 1, AUDIT_CONFIGURATION);
       findings.push(...configuration.diagnostics.map((diagnostic) => configurationFinding('species', source, diagnostic)));
       findings.push(...dependencyFindings('species', source, summary.advancements, 1));
       const document = withOrigin(withRuleset(createCharacterDocument('Audit character', AUDIT_SNAPSHOT), '2024'), {
@@ -934,13 +936,13 @@ function deterministicBackgroundAbilitySelection(summary: Awaited<ReturnType<Sou
 
 function deterministicBackgroundLanguageSelection(summary: Awaited<ReturnType<SourceIndex['getBackgroundSummary']>>): string[] {
   const required = summary.languageChoices.reduce((total, choice) => total + choice.count, 0);
-  return getBackgroundLanguageOptions(summary).slice(0, required).map((option) => option.value);
+  return getBackgroundLanguageOptions(summary, AUDIT_CONFIGURATION).slice(0, required).map((option) => option.value);
 }
 
 export function projectAbilityConsumerProjection(document: ReturnType<typeof createCharacterDocument>, species: Awaited<ReturnType<SourceIndex['getSpeciesSummary']>>, classSummary: Awaited<ReturnType<SourceIndex['getClassSummary']>>, background: Awaited<ReturnType<SourceIndex['getBackgroundSummary']>>, backgroundAbilitySelection?: BackgroundAbilitySelection): { creation: ReturnType<typeof calculateAbilityScores>; sheet: ReturnType<typeof projectCharacterSheet> } {
   const progression = document.classProgressions?.[0];
   const creation = calculateAbilityScores(document.abilityScores!, sumAbilityBonuses(collectAbilityBonuses(species, classSummary, progression, background, backgroundAbilitySelection)));
-  const sheet = projectCharacterSheet(document, { species, class: classSummary, background, warnings: [] });
+  const sheet = projectCharacterSheet(document, { configuration: AUDIT_CONFIGURATION, species, class: classSummary, background, warnings: [] });
   return { creation, sheet };
 }
 

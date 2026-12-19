@@ -1,6 +1,7 @@
 import type { CharacterRuleset } from './character-model';
 import type { SourceStoreAdapter } from './source-store';
 import type { SourceSnapshot } from './source-tree';
+import type { OfficialConfigurationContext } from './official-configuration';
 import { createFoundrySourceCatalog, type FoundrySourceCatalogAdapter, type FoundrySourceRecord, type FoundrySourceReference as CatalogSourceReference, type FoundryItemSummary, type ItemSearchFilters, type ResolvedFoundryDependency, type SpellSearchFilters, type FoundrySpellSummary } from './foundry-source-catalog';
 import { isRecord, stringValues } from './foundry-utils';
 import { projectStartingEquipment, type EquipmentPackageSummary } from './equipment';
@@ -176,10 +177,11 @@ export interface SourceIndexOptions {
   lookupAdapter?: SourceStoreAdapter;
   lookupPath?: string;
   snapshot?: SourceSnapshot | (() => Promise<SourceSnapshot>);
+  configuration?: OfficialConfigurationContext;
 }
 
-export function createSourceReader(adapter: SourceReaderAdapter, sourceRoot: string): SourceReader {
-  const catalog = createFoundrySourceCatalog(adapter, sourceRoot);
+export function createSourceReader(adapter: SourceReaderAdapter, sourceRoot: string, configuration?: OfficialConfigurationContext): SourceReader {
+  const catalog = createFoundrySourceCatalog(adapter, sourceRoot, configuration);
   return {
     async listOrigins(ruleset): Promise<CharacterSourceOption[]> {
       return (await catalog.list('species', ruleset)).map(toCharacterSourceOption);
@@ -197,7 +199,7 @@ function toCharacterSourceOption(record: FoundrySourceRecord): CharacterSourceOp
 
 export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: string, options: SourceIndexOptions = {}): SourceIndex {
   const root = sourceRoot.replace(/\/$/, '');
-  const catalog = createFoundrySourceCatalog(adapter, sourceRoot);
+  const catalog = createFoundrySourceCatalog(adapter, sourceRoot, options.configuration);
   const records = new Map<string, FoundrySourceReference>();
   const speciesRecords = new Map<string, { reference: FoundrySourceReference; value: Record<string, unknown> }>();
   const backgroundRecords = new Map<string, { reference: FoundrySourceReference; value: Record<string, unknown> }>();

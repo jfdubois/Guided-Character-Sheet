@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createCharacterDocument, parseCharacterDocument, withAbilityScores, withBackground, withBackgroundAbilityScores, withBackgroundGrantedFeat, withBackgroundLanguages, withClassProgression, withName, withOrigin, withRuleset, withSpeciesConfiguration, withStandardArrayDraft, withRolledAbilityDraft, withPointBuyDraft, type CharacterDocument } from '../src/character-model';
+import { createCharacterDocument, parseCharacterDocument, withAbilityScores, withBackground, withBackgroundAbilityScores, withBackgroundGrantedFeat, withBackgroundLanguages as withBackgroundLanguagesCore, withClassProgression, withName, withOrigin, withRuleset, withSpeciesConfiguration, withStandardArrayDraft, withRolledAbilityDraft, withPointBuyDraft, type CharacterDocument } from '../src/character-model';
 import { createDefaultAbilityScores, createPointBuyAbilityScores } from '../src/ability-scores';
 import { createInitialMutableCharacterState } from '../src/mutable-character-state';
 import { createSpeciesConfiguration, setSpeciesChoice, setSpeciesSize, toSpeciesConfigurationSelection } from '../src/species-configuration';
@@ -7,6 +7,9 @@ import type { BackgroundAbilityChoiceConfiguration } from '../src/background-abi
 import { buildGrantedFeatConfiguration, setGrantedFeatSpellChoice, setGrantedFeatSpellcastingAbility, toGrantedFeatSelection, type GrantedFeatChoiceConfiguration } from '../src/granted-feat-configuration';
 import type { GrantedFeatSourceSummary } from '../src/character-sources';
 import type { FoundrySourceReference } from '../src/foundry-source-catalog';
+import { officialConfigurationFixture } from './support/official-configuration';
+
+function withBackgroundLanguages(document: CharacterDocument, languages: string[], requirement: number | string[] = 2) { return withBackgroundLanguagesCore(document, languages, requirement, Array.isArray(requirement) ? officialConfigurationFixture : undefined); }
 
 const snapshot = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', commit: 'a'.repeat(40), systemVersion: '6.0.0' };
 const origin24 = { sourcePath: 'packs/_source/origins24/species/elf.yml', identifier: 'elf', id: 'elf-id' };

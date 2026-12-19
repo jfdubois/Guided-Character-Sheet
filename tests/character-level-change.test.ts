@@ -5,6 +5,7 @@ import { projectCharacterSheet, type CharacterSheetSources } from '../src/charac
 import { CharacterStore } from '../src/character-store';
 import type { TFile } from 'obsidian';
 import { setClassHitPointGain } from '../src/class-hit-points';
+import { officialConfigurationFixture } from './support/official-configuration';
 
 const classPath = 'packs/_source/classes24/fighter/fighter.yml';
 const saved: CharacterDocument = {
@@ -24,7 +25,7 @@ const fighter: NonNullable<CharacterSheetSources['class']> = {
 };
 const species: NonNullable<CharacterSheetSources['species']> = { source: { sourcePath: saved.origin!.sourcePath, pack: 'dnd5e.origins24', type: 'race', id: 'elf', name: 'Elf' }, ruleset: '2024', advancements: [] };
 const background: NonNullable<CharacterSheetSources['background']> = { source: { sourcePath: saved.background!.sourcePath, pack: 'dnd5e.backgrounds24', type: 'background', id: 'soldier', name: 'Soldier' }, ruleset: '2024', skills: [], languages: [], languageChoices: [], tools: [], features: [], equipment: [] };
-const sources: CharacterSheetSources = { class: fighter, species, background, warnings: [] };
+const sources: CharacterSheetSources = { configuration: officialConfigurationFixture, class: fighter, species, background, warnings: [] };
 const preparedReference = { sourcePath: 'packs/_source/spells24/missing.yml', pack: 'dnd5e.spells', type: 'spell', id: 'missing', name: 'Missing spell' };
 
 describe('character level reconciliation', () => {
@@ -186,6 +187,7 @@ describe('character level reconciliation', () => {
     replacement.background = { sourcePath: 'packs/_source/backgrounds/folk-hero.yml', identifier: 'folk-hero', id: 'folk-hero' };
     delete replacement.mutable;
     const resetSources: CharacterSheetSources = {
+      configuration: officialConfigurationFixture,
       warnings: [],
       class: { ...fighter, source: { ...fighter.source, sourcePath: wizardPath, identifier: 'wizard', id: 'wizard', name: 'Wizard' }, ruleset: '2014', hitDie: 'd6' },
       species: { ...species, source: { ...species.source, sourcePath: replacement.origin.sourcePath, identifier: 'human', id: 'human' }, ruleset: '2014' },

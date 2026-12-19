@@ -4,8 +4,10 @@ import { withOrigin, withRuleset, withSpeciesConfiguration } from '../src/charac
 import { CharacterStore } from '../src/character-store';
 import { createSourceIndex, createSourceReader, type SourceReaderAdapter } from '../src/character-sources';
 import { buildSpeciesConfiguration, setSpeciesChoice, validateSpeciesConfiguration } from '../src/species-configuration';
+import { createOfficialConfigurationFixture } from './support/official-configuration';
 
 const snapshot = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', commit: 'b'.repeat(40), systemVersion: '6.0.0' };
+const configurationContext = createOfficialConfigurationFixture(snapshot);
 
 describe('character creation smoke flow', () => {
   it('creates a character, configures a required species choice, and reopens it', async () => {
@@ -20,22 +22,22 @@ describe('character creation smoke flow', () => {
     const store = new CharacterStore(vault, 'Characters');
     const file = await store.create('Ayla', snapshot);
     await store.update(file, (document) => withRuleset(document, '2014'));
-    const raceReader = createSourceReader(sourceAdapter('packs/_source/races/elf.yml', 'Elf', 'elf'), 'sources');
+    const raceReader = createSourceReader(sourceAdapter('packs/_source/races/elf.yml', 'Elf', 'elf'), 'sources', configurationContext);
     const races = await raceReader.listOrigins('2014');
     expect(races[0]?.name).toBe('Elf');
     await store.update(file, (document) => withOrigin(document, races[0]));
     const summary = await sourceIndexFor(sourceAdapter(sourcePathFor('2014'), 'Elf', 'elf')).getSpeciesSummary('2014', races[0]!.sourcePath);
-    const configuration = buildSpeciesConfiguration(summary, snapshot);
+    const configuration = buildSpeciesConfiguration(summary, snapshot, 1, configurationContext);
     expect(configuration.grants).toEqual(expect.arrayContaining([
       expect.objectContaining({ label: 'Darkvision', source: expect.objectContaining({ id: 'darkvision', type: 'feat' }) }),
     ]));
     expect(configuration.choices).toHaveLength(1);
-    expect(configuration.choices[0]).toMatchObject({ count: 1, selected: [], options: [{ value: 'languages:common' }] });
-    const selectedConfiguration = setSpeciesChoice(configuration, configuration.choices[0]!.key, ['languages:common']);
+    expect(configuration.choices[0]).toMatchObject({ count: 1, selected: [], options: [{ value: 'languages:standard:common' }] });
+    const selectedConfiguration = setSpeciesChoice(configuration, configuration.choices[0]!.key, ['languages:standard:common']);
     expect(validateSpeciesConfiguration(selectedConfiguration, { origin: races[0]!, summary, grants: configuration.grants, choices: configuration.choices, snapshot })).toEqual([]);
     await store.update(file, (document) => withSpeciesConfiguration(document, selectedConfiguration));
     const reopened = await store.read(file);
-    expect(reopened).toMatchObject({ ruleset: '2014', origin: { identifier: 'elf' }, foundry: { systemVersion: '6.0.0', sourceCommit: 'b'.repeat(40) }, speciesConfiguration: { choices: [{ selected: ['languages:common'] }] } });
+    expect(reopened).toMatchObject({ ruleset: '2014', origin: { identifier: 'elf' }, foundry: { systemVersion: '6.0.0', sourceCommit: 'b'.repeat(40) }, speciesConfiguration: { choices: [{ selected: ['languages:standard:common'] }] } });
 
     const sourceIndex = createSourceIndex(sourceAdapter(sourcePathFor('2014'), 'Elf', 'elf'), 'sources');
     const summaryBeforeReopen = await sourceIndex.getSpeciesSummary(reopened.ruleset!, reopened.origin!.sourcePath);
@@ -46,7 +48,7 @@ describe('character creation smoke flow', () => {
       ruleset: '2014',
       origin: { sourcePath: 'packs/_source/races/elf.yml', identifier: 'elf', id: 'origin-id' },
       foundry: { systemVersion: '6.0.0', sourceBranch: '6.0.x', sourceCommit: 'b'.repeat(40) },
-      speciesConfiguration: { choices: [{ selected: ['languages:common'] }] },
+      speciesConfiguration: { choices: [{ selected: ['languages:standard:common'] }] },
     });
     const persisted = await store.read(file);
     const persistedJson = JSON.stringify(JSON.parse(files.get(file.path) ?? '{}'));

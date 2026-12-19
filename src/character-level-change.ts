@@ -53,8 +53,9 @@ export function applyCharacterLevelDraft(saved: CharacterDocument, draft: Charac
   const incompleteClassChoice = requiredClassChoiceError(configuration.choices, classSummary, targetLevel);
   if (incompleteClassChoice !== undefined) throw new Error(incompleteClassChoice);
   if (next.origin === undefined) throw new Error('Species selection is missing for level reconciliation.');
+  if (sources.configuration === undefined) throw new Error('Official Foundry source configuration is unavailable. Repair the source installation before level reconciliation.');
   const speciesSummary = { ...species, source: { ...species.source, identifier: species.source.identifier ?? next.origin.identifier } };
-  const speciesBuilt = buildSpeciesConfiguration(speciesSummary, snapshot);
+  const speciesBuilt = buildSpeciesConfiguration(speciesSummary, snapshot, 1, sources.configuration);
   const speciesSource = { origin: next.origin, summary: speciesSummary, grants: speciesBuilt.grants, choices: speciesBuilt.choices, spellChoices: speciesBuilt.spellChoices, snapshot };
   const speciesConfiguration = next.speciesConfiguration === undefined ? speciesBuilt : restoreSpeciesConfiguration(next.speciesConfiguration, speciesSource);
   const speciesErrors = validateSpeciesConfiguration(speciesConfiguration, speciesSource);

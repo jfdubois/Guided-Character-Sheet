@@ -1,6 +1,6 @@
 import { FileSystemAdapter, Notice, Plugin, normalizePath, requestUrl } from 'obsidian';
 import { fetchPinnedSourceBundle, fetchSourceTree, pinnedSourceUrl, type SourceSnapshot, type SourceTreeEntry, type SourceTreeRequest } from './source-tree';
-import { SourceStore, createFileSystemAdapter } from './source-store';
+import { SourceStore, createFileSystemAdapter, type SourceStoreAdapter } from './source-store';
 import { GuidedCharacterSheetSettingTab, type SettingsActions } from './settings';
 import { DEFAULT_SETTINGS, formatComparisonNotice, validateSettings, type GuidedCharacterSheetSettings } from './settings-model';
 import { OperationMutex } from './operation-mutex';
@@ -8,6 +8,7 @@ import { resolvePluginDirectory } from './plugin-path';
 import { CharacterView, CHARACTER_VIEW_TYPE } from './character-view';
 import { createSourceIndex, createSourceReader, type SourceIndex, type SourceReader } from './character-sources';
 import { CharacterStore } from './character-store';
+import type { OfficialConfigurationContext } from './official-configuration';
 
 export interface SourceRefreshDependencies {
   request: SourceTreeRequest;
@@ -45,6 +46,9 @@ export default class GuidedCharacterSheetPlugin extends Plugin implements Settin
   private store!: SourceStore;
   private sourceReader!: SourceReader;
   private sourceIndex!: SourceIndex;
+  private configuration!: OfficialConfigurationContext;
+  private sourceAdapter!: SourceStoreAdapter;
+  private pluginDirectory!: string;
   private characterStore!: CharacterStore;
   private readonly operations = new OperationMutex();
   async onload(): Promise<void> {
@@ -53,17 +57,19 @@ export default class GuidedCharacterSheetPlugin extends Plugin implements Settin
     const adapter = this.app.vault.adapter;
     if (!(adapter instanceof FileSystemAdapter)) throw new Error('This plugin requires Obsidian desktop storage.');
     const filesystem = adapter;
-    const pluginDirectory = resolvePluginDirectory(this.manifest, normalizePath(this.app.vault.configDir));
-    const sourceAdapter = createFileSystemAdapter(filesystem);
-    this.store = new SourceStore(sourceAdapter, pluginDirectory);
-    this.sourceReader = createSourceReader(sourceAdapter, `${pluginDirectory}/sources`);
-    this.sourceIndex = createSourceIndex(sourceAdapter, `${pluginDirectory}/sources`, {
-      lookupAdapter: sourceAdapter,
-      lookupPath: `${pluginDirectory}/source-uuid-lookup.json`,
+    this.pluginDirectory = resolvePluginDirectory(this.manifest, normalizePath(this.app.vault.configDir));
+    this.sourceAdapter = createFileSystemAdapter(filesystem);
+    this.store = new SourceStore(this.sourceAdapter, this.pluginDirectory);
+    try { this.configuration = (await this.store.readConfiguration(this.request())).configuration; } catch { /* views report that the source snapshot must be repaired */ }
+    this.sourceReader = createSourceReader(this.sourceAdapter, `${this.pluginDirectory}/sources`, this.configuration);
+    this.sourceIndex = createSourceIndex(this.sourceAdapter, `${this.pluginDirectory}/sources`, {
+      lookupAdapter: this.sourceAdapter,
+      lookupPath: `${this.pluginDirectory}/source-uuid-lookup.json`,
       snapshot: () => this.store.readSnapshot(this.request()),
+      configuration: this.configuration,
     });
     this.characterStore = new CharacterStore(this.app.vault, this.settings.characterFolder);
-    this.registerView(CHARACTER_VIEW_TYPE, (leaf) => new CharacterView(leaf, this.characterStore, this.sourceReader, this.sourceIndex));
+    this.registerView(CHARACTER_VIEW_TYPE, (leaf) => new CharacterView(leaf, this.characterStore, this.sourceReader, this.sourceIndex, this.configuration));
     this.addCommand({ id: 'create-new-character', name: 'Create new character', callback: () => { void this.createNewCharacter(); } });
     this.addCommand({ id: 'open-character-sheet', name: 'Open character sheet', callback: () => { void this.openCharacterSheet(); } });
     this.addSettingTab(new GuidedCharacterSheetSettingTab(this.app, this));
@@ -117,6 +123,15 @@ export default class GuidedCharacterSheetPlugin extends Plugin implements Settin
           else notice.setMessage(`Downloading sources: ${completed}/${total}`);
         },
       });
+      const configuration = (await this.store.readConfiguration(request)).configuration;
+      const sourceReader = createSourceReader(this.sourceAdapter, `${this.pluginDirectory}/sources`, configuration);
+      const sourceIndex = createSourceIndex(this.sourceAdapter, `${this.pluginDirectory}/sources`, { lookupAdapter: this.sourceAdapter, lookupPath: `${this.pluginDirectory}/source-uuid-lookup.json`, snapshot: () => this.store.readSnapshot(this.request()), configuration });
+      this.configuration = configuration;
+      this.sourceReader = sourceReader;
+      this.sourceIndex = sourceIndex;
+      for (const leaf of this.app.workspace.getLeavesOfType(CHARACTER_VIEW_TYPE)) {
+        if (leaf.view instanceof CharacterView) leaf.view.replaceSourceRuntime(sourceReader, sourceIndex, configuration);
+      }
     } finally { notice?.hide(); }
   }); }
   async compareWithOnline(): Promise<void> { return this.operations.run(() => this.run('Compare with online', async () => { const request = this.request(); const entries = await fetchSourceTree(request, async (url) => (await requestUrl({ url })).json); new Notice(formatComparisonNotice(await this.store.compare(request, entries))); })); }

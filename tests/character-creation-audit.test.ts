@@ -8,6 +8,7 @@ import { canonicalizeLanguageSelector, languageSelectorOptions, languageSelector
 import { flattenSelectedEquipment, mergeInventories } from '../src/inventory';
 import { getAvailableGrantedFeatSpellChoices, setGrantedFeatSpellChoice, setGrantedFeatSpellcastingAbility, toGrantedFeatSelection, type GrantedFeatChoiceConfiguration } from '../src/granted-feat-configuration';
 import { describe, expect, it } from 'vitest';
+import { officialConfigurationFixture } from './support/official-configuration';
 import { auditAbilityProjectionConsistency, auditBackgroundCompletionConsistency, auditEligibilityFixtures, auditEquipmentMergeConsistency, auditFeatureProjectionConsistency, auditGrantedFeatSelectionConsistency, auditLanguageOptionConsistency, auditLevelOneSourceCompleteness, auditProfileFixture, auditProjectedClassFeatures, createAuditFinding, dependencyFindings, deterministicGrantedFeatSelection, formatAuditJson, formatAuditMarkdown, projectAbilityConsumerProjection, rawBackgroundDependencyFindings, type AuditProfileFixture, type CharacterCreationAuditResult, type LevelOneSourceCompletenessInventory } from './support/character-creation-audit';
 
 describe('character creation audit reporting', () => {
@@ -140,23 +141,23 @@ describe('character creation audit reporting', () => {
   });
 
   it('uses canonical language identity without presentation labels', () => {
-    expect(languageSelectorKey('languages:common')).toBe('common');
-    expect(languageSelectorKey('languages:standard:common')).toBe('common');
-    expect(languageSelectorKey('languages:standard:draconic')).toBe('draconic');
-    expect(languageSelectorKey('languages:exotic:primordial:aquan')).toBe('primordial:aquan');
-    expect(languageSelectorKey('languages:primordial:aquan')).toBe('primordial:aquan');
+    expect(languageSelectorKey('languages:common', officialConfigurationFixture)).toBe('common');
+    expect(languageSelectorKey('languages:standard:common', officialConfigurationFixture)).toBe('common');
+    expect(languageSelectorKey('languages:standard:draconic', officialConfigurationFixture)).toBe('draconic');
+    expect(languageSelectorKey('languages:exotic:primordial:aquan', officialConfigurationFixture)).toBe('primordial:aquan');
+    expect(languageSelectorKey('languages:primordial:aquan', officialConfigurationFixture)).toBe('primordial:aquan');
   });
 
   it('canonicalizes only concrete known language selectors', () => {
-    expect(canonicalizeLanguageSelector('languages:elvish')).toBe('languages:standard:elvish');
-    expect(canonicalizeLanguageSelector('languages:standard:elvish')).toBe('languages:standard:elvish');
-    expect(canonicalizeLanguageSelector('languages:primordial:aquan')).toBe('languages:exotic:primordial:aquan');
-    expect(canonicalizeLanguageSelector('languages:exotic:primordial:aquan')).toBe('languages:exotic:primordial:aquan');
-    expect(canonicalizeLanguageSelector('languages:standard:primordial:aquan')).toBeNull();
-    expect(canonicalizeLanguageSelector('languages:standard:*')).toBeNull();
-    expect(canonicalizeLanguageSelector('languages:*')).toBeNull();
-    expect(canonicalizeLanguageSelector('languages:unknown')).toBeNull();
-    expect(canonicalizeLanguageSelector('items:elvish')).toBeNull();
+    expect(canonicalizeLanguageSelector('languages:elvish', officialConfigurationFixture)).toBe('languages:standard:elvish');
+    expect(canonicalizeLanguageSelector('languages:standard:elvish', officialConfigurationFixture)).toBe('languages:standard:elvish');
+    expect(canonicalizeLanguageSelector('languages:primordial:aquan', officialConfigurationFixture)).toBe('languages:exotic:primordial:aquan');
+    expect(canonicalizeLanguageSelector('languages:exotic:primordial:aquan', officialConfigurationFixture)).toBe('languages:exotic:primordial:aquan');
+    expect(canonicalizeLanguageSelector('languages:standard:primordial:aquan', officialConfigurationFixture)).toBeNull();
+    expect(canonicalizeLanguageSelector('languages:standard:*', officialConfigurationFixture)).toBeNull();
+    expect(canonicalizeLanguageSelector('languages:*', officialConfigurationFixture)).toBeNull();
+    expect(canonicalizeLanguageSelector('languages:unknown', officialConfigurationFixture)).toBeNull();
+    expect(canonicalizeLanguageSelector('items:elvish', officialConfigurationFixture)).toBeNull();
   });
 
   it('recognizes a nested currency wealth branch', () => {
@@ -328,7 +329,7 @@ describe('character creation audit reporting', () => {
   });
 
   it('detects a known language left in a later option list', () => {
-    const options = languageSelectorOptions('languages:standard:*').map((option) => option.value);
+    const options = languageSelectorOptions('languages:standard:*', officialConfigurationFixture).map((option) => option.value);
     expect(auditLanguageOptionConsistency({ knownLanguages: ['languages:standard:common'], availableLanguages: options, sourceName: 'Acolyte', sourcePath: 'acolyte.yml' }).map((finding) => finding.invariant)).toContain('selector.known-language-overlap');
   });
 

@@ -6,7 +6,7 @@ import type { BackgroundSourceSummary, CharacterSourceOption, ClassAdvancementSu
 import { languageSelectorKey, languageSelectorLabel, languageSelectorOptions, type FoundryItemSummary, type FoundryLanguageOption, type FoundrySpellSummary, type SpellSearchFilters } from './foundry-source-catalog';
 import { isRecord } from './foundry-utils';
 import { buildClassConfiguration, getLevelOneDerivedSpellChoices, mergeClassSelection, restoreClassConfiguration, setClassSelection, toClassProgressionSelection, validateClassConfiguration, type ClassAdvancementSelection, type ClassConfiguration } from './class-configuration';
-import { buildSpeciesConfiguration, FOUNDRY_SKILL_LABELS, getAvailableSpeciesSpellChoices, isDraconicResistanceChoice, isSpeciesChoiceAvailable, isSupportedSelector, restoreSpeciesConfiguration, setSpeciesChoice, setSpeciesSize, setSpeciesSpellChoice, setSpeciesSpellcastingAbility, validateSpeciesConfiguration, type SpeciesConfiguration } from './species-configuration';
+import { buildSpeciesConfiguration, getAvailableSpeciesSpellChoices, isDraconicResistanceChoice, isSpeciesChoiceAvailable, isSupportedSelector, restoreSpeciesConfiguration, setSpeciesChoice, setSpeciesSize, setSpeciesSpellChoice, setSpeciesSpellcastingAbility, validateSpeciesConfiguration, type SpeciesConfiguration } from './species-configuration';
 import { applyInventoryItemChanges, emptyInventory, expandInventoryContainers, flattenSelectedEquipment, isFoundryInventoryEntry, replaceInventorySource, type EquipmentSelection, type InventoryItemChanges } from './inventory';
 import { getEquipmentChoiceLabel, getEquipmentOptionContents, resolveStartingEquipmentItems, type EquipmentPackageNode, type EquipmentPackageSummary } from './equipment';
 import { ABILITIES, calculateAbilityScores, canAffordPointBuyScore, collectAbilityBonuses, createDefaultAbilityScores, createPointBuyAbilityScores, createRolledAbilityDraft, createStandardArrayDraft, getAbilityScoreMethodOptions, isValidRolledBase, moveStandardArrayValue, pointBuyRemaining, sumAbilityBonuses, validateAbilityScores, type Ability, type AbilityScoreMethod, type AbilityScoreSelection, type PointBuyDraft, type RolledAbilityDraft, type StandardArrayDraft } from './ability-scores';
@@ -44,6 +44,7 @@ import { buildClassLevelCards, getFirstIncompleteClassLevel, renderClassLevelCar
 import { CharacterResetModal } from './character-reset-modal';
 import { applyCharacterLevelDraft } from './character-level-change';
 import { collectClassGrantedSpellEntries } from './spell-sheet-model';
+import type { OfficialConfigurationContext } from './official-configuration';
 
 export const CHARACTER_VIEW_TYPE = 'guided-character-sheet';
 type RestCompatibilityContext = LevelOne2024RestSource & { selectionSignature: string };
@@ -84,7 +85,7 @@ import { getBackgroundLanguageOptions, validateCharacterCreationReadiness } from
 export { getBackgroundLanguageOptions, validateCharacterCreationReadiness } from './character-creation-readiness';
 export function getKnownLanguageKeys(document: CharacterDocument, sources: CharacterSheetSources): Set<string> {
   const values = new Set<string>();
-  const add = (value: unknown): void => { if (typeof value === 'string' && value.startsWith('languages:')) values.add(languageSelectorKey(value)); };
+  const add = (value: unknown): void => { if (typeof value === 'string' && value.startsWith('languages:')) values.add(sources.configuration === undefined ? value.toLowerCase() : languageSelectorKey(value, sources.configuration)); };
   for (const value of sources.background?.languages ?? []) add(value);
   for (const value of sources.class?.proficiencies?.languages ?? []) add(value);
   for (const value of getCurrentLevelSavedLanguageChoices(document, sources)) add(value);
@@ -116,9 +117,9 @@ export function classChoiceDisplayOptionFromSource(item: FoundryItemSummary, sel
   const description = masteryDescription ?? item.description;
   return { id: `${selectorPrefix}:${item.id}`, name: item.name, sourcePath: item.sourcePath, source: item, sourceSelector: selector, ...(description === undefined ? {} : { description }) };
 }
-export function getSelectedBackgroundLanguageValues(options: FoundryLanguageOption[], selected: string[]): string[] {
-  const selectedKeys = new Set(selected.map(languageSelectorKey)); const seen = new Set<string>();
-  return options.filter((option) => { const key = languageSelectorKey(option.value); if (!selectedKeys.has(key) || seen.has(key)) return false; seen.add(key); return true; }).map((option) => option.value);
+export function getSelectedBackgroundLanguageValues(options: FoundryLanguageOption[], selected: string[], configuration: OfficialConfigurationContext): string[] {
+  const selectedKeys = new Set(selected.map((value) => languageSelectorKey(value, configuration))); const seen = new Set<string>();
+  return options.filter((option) => { const key = languageSelectorKey(option.value, configuration); if (!selectedKeys.has(key) || seen.has(key)) return false; seen.add(key); return true; }).map((option) => option.value);
 }
 export interface BackgroundAbilityControlState { eligibleAbilities: Array<{ value: Ability; label: string }>; modes: Array<{ value: 'balanced' | 'focused'; label: string }>; balancedChoiceCount: number; selectedMode?: 'balanced' | 'focused'; }
 export function getBackgroundAbilityControlState(configuration: BackgroundAbilityConfiguration, selection: BackgroundAbilitySelection | undefined): BackgroundAbilityControlState {
@@ -191,9 +192,9 @@ export function getBackgroundFeatureCallouts(state: Extract<BackgroundRenderStat
   return [...state.features.map((feature) => ({ name: feature.source.name, ...(feature.description === undefined ? {} : { description: feature.description }) })), ...feats.map((feat) => ({ name: feat.source.name, ...(feat.description === undefined ? {} : { description: feat.description }) }))];
 }
 type BackgroundOverview = { description?: string; abilityScores?: BackgroundSourceSummary['abilityScores']; skills: string[]; languages: string[]; tools: string[]; equipment?: BackgroundSourceSummary['equipment']; wealth?: string };
-export function getBackgroundOverview(state: Extract<BackgroundRenderState, { kind: 'background-summary' }>): BackgroundOverview {
+export function getBackgroundOverview(state: Extract<BackgroundRenderState, { kind: 'background-summary' }>, official?: OfficialConfigurationContext): BackgroundOverview {
   if (state.ruleset === '2014') return { description: state.description, skills: state.skills, languages: state.languages, tools: state.tools, equipment: state.equipment, wealth: state.wealth };
-  return { description: state.description, skills: state.skills.map(selectorLabel), languages: state.languages.map(backgroundLanguageLabel), tools: state.tools.map(selectorLabel) };
+  return { description: state.description, skills: state.skills.map((value) => selectorLabel(value, official)), languages: state.languages.map((value) => backgroundLanguageLabel(value, official)), tools: state.tools.map((value) => selectorLabel(value, official)) };
 }
 
 export function getClassRenderState(document: CharacterDocument, summary: ClassSourceSummary | undefined, configuration?: ClassConfiguration, options?: CharacterSourceOption[]): ClassRenderState {
@@ -216,7 +217,7 @@ export function getClassFeatureCallouts(state: ClassRenderState): ClassFeatureRe
 }
 export function shouldRenderClassFeatureSelections(state: ClassRenderState): boolean { return state.kind === 'class-summary' && state.choices.length > 0; }
 
-export function renderClassConfigurationControls(root: HTMLElement, configuration: ClassConfiguration, onChange: (configuration: ClassConfiguration, changedSelection?: ClassAdvancementSelection) => void, onlyAdvancementId?: string, spellQuery?: SpellCatalogQuery, resolvedPools?: Map<string, ClassChoiceDisplayOption[]>, expertiseProficiencies: readonly string[] = [], weaponTraining: readonly string[] = [], knownLanguages: ReadonlySet<string> = new Set()): void {
+export function renderClassConfigurationControls(root: HTMLElement, configuration: ClassConfiguration, onChange: (configuration: ClassConfiguration, changedSelection?: ClassAdvancementSelection) => void, onlyAdvancementId?: string, spellQuery?: SpellCatalogQuery, resolvedPools?: Map<string, ClassChoiceDisplayOption[]>, expertiseProficiencies: readonly string[] = [], weaponTraining: readonly string[] = [], knownLanguages: ReadonlySet<string> = new Set(), official?: OfficialConfigurationContext): void {
   const choices = onlyAdvancementId === undefined ? configuration.choices : configuration.choices.filter((choice) => choice.advancementId === onlyAdvancementId);
   for (const choice of choices) {
     if (choice.kind === 'spell') {
@@ -241,15 +242,15 @@ export function renderClassConfigurationControls(root: HTMLElement, configuratio
     const isMastery = choice.kind === 'trait' && isRecord(advancement?.raw.configuration) && advancement.raw.configuration.mode === 'mastery';
     const dependencies = advancement?.dependencies.filter((dependency) => dependency.source !== null) ?? [];
     const poolOptions: ClassChoiceDisplayOption[] = choice.kind === 'trait' || choice.kind === 'expertise'
-      ? classTraitDisplayOptions(choice.configuredPool ?? [], resolvedPools?.get(choice.advancementId))
+      ? classTraitDisplayOptions(choice.configuredPool ?? [], resolvedPools?.get(choice.advancementId), official)
       : choice.kind === 'subclass'
         ? choice.options.map((option) => ({ ...option, source: option, description: dependencies.find((dependency) => dependency.source?.id === option.id)?.description }))
         : dependencies.flatMap((dependency) => dependency.source ? [{ ...dependency.source, source: dependency.source, ...(dependency.description === undefined ? {} : { description: dependency.description }) }] : []);
     const eligibleOptions = choice.kind === 'expertise'
       ? filterExpertiseCandidates(poolOptions, choice.configuredPool ?? [], expertiseProficiencies)
       : isMastery ? filterMasteryCandidates(poolOptions, weaponTraining) : poolOptions;
-    const selectedLanguageKeys = new Set(selected.filter((value) => value.startsWith('languages:')).map(languageSelectorKey));
-    const options = eligibleOptions.filter((option) => !option.id.startsWith('languages:') || !knownLanguages.has(languageSelectorKey(option.id)) || selectedLanguageKeys.has(languageSelectorKey(option.id)));
+    const selectedLanguageKeys = new Set(selected.filter((value) => value.startsWith('languages:')).map((value) => official === undefined ? value.toLowerCase() : languageSelectorKey(value, official)));
+    const options = eligibleOptions.filter((option) => !option.id.startsWith('languages:') || official === undefined || !knownLanguages.has(languageSelectorKey(option.id, official)) || selectedLanguageKeys.has(languageSelectorKey(option.id, official)));
     const required = classChoiceCount(configuration, choice);
     const validIds = options.map((option) => option.id).concat(!isMastery && (choice.kind === 'trait' || choice.kind === 'expertise') ? (choice.configuredPool ?? []) : []);
     let updateDetails = (_values: string[]): void => undefined;
@@ -258,8 +259,8 @@ export function renderClassConfigurationControls(root: HTMLElement, configuratio
       options: options.map((option) => ({ value: option.id, label: option.name })),
       selected,
       ariaLabel: (index) => required === 1 ? getClassChoiceLabel(configuration, choice) : `${getClassChoiceHeading(configuration, choice)} ${index + 1} of ${required}`,
-      unavailableLabel: (value) => isMastery ? `${selectorLabel(value)} (not eligible for Weapon Mastery)` : choice.kind === 'expertise' && matchesAnySelector(value, choice.configuredPool ?? [])
-        ? `${selectorLabel(value)} (not proficient)`
+      unavailableLabel: (value) => isMastery ? `${selectorLabel(value, official)} (not eligible for Weapon Mastery)` : choice.kind === 'expertise' && matchesAnySelector(value, choice.configuredPool ?? [])
+        ? `${selectorLabel(value, official)} (not proficient)`
         : validIds.includes(value) ? value : `${value} (invalid saved selection)`,
     }, (values) => {
       updateDetails(values);
@@ -275,7 +276,7 @@ export function renderClassConfigurationControls(root: HTMLElement, configuratio
     const selected = classSelectionIds(choice);
     const valid = choice.kind === 'trait' || choice.kind === 'expertise' ? (choice.configuredPool ?? []) : choice.kind === 'subclass' ? choice.options.map((item) => item.id) : choice.kind === 'spell' ? (choice.options ?? []).map((option) => option.source.id) : configuration.advancements.find((entry) => entry.id === choice.advancementId)?.dependencies.flatMap((dependency) => dependency.source ? [dependency.source.id] : []) ?? [];
     const sourceWarnings = choice.kind === 'expertise'
-      ? validateExpertiseSelections(selected, choice.configuredPool ?? [], expertiseProficiencies, selectorLabel)
+      ? validateExpertiseSelections(selected, choice.configuredPool ?? [], expertiseProficiencies, (value) => selectorLabel(value, official))
       : [];
     return [
       ...selected.filter((value) => !valid.some((candidate) => candidate === value || candidate.endsWith(':*') && value.startsWith(candidate.slice(0, -1)))).map((value) => `Invalid saved class selection: ${choice.advancementId} (${value})`),
@@ -308,10 +309,10 @@ function renderClassAbilityScoreControls(
   });
 }
 
-function classTraitDisplayOptions(configuredPool: string[], resolved: ClassChoiceDisplayOption[] | undefined): ClassChoiceDisplayOption[] {
-  if (!configuredPool.includes('skills:*')) return resolved === undefined ? configuredPool.map((value) => ({ id: value, name: selectorLabel(value), sourcePath: '' })) : canonicalizeWildcardOptions(configuredPool, resolved);
-  const skills = Object.entries(FOUNDRY_SKILL_LABELS).map(([id, name]) => ({ id: `skills:${id}`, name, sourcePath: '' }));
-  const explicit = configuredPool.filter((value) => value !== 'skills:*').map((value) => ({ id: value, name: selectorLabel(value), sourcePath: '' }));
+function classTraitDisplayOptions(configuredPool: string[], resolved: ClassChoiceDisplayOption[] | undefined, configuration?: OfficialConfigurationContext): ClassChoiceDisplayOption[] {
+  if (!configuredPool.includes('skills:*')) return resolved === undefined ? configuredPool.map((value) => ({ id: value, name: selectorLabel(value, configuration), sourcePath: '' })) : canonicalizeWildcardOptions(configuredPool, resolved);
+  const skills = (configuration?.skills ?? []).flatMap(({ id, label }) => label === undefined ? [] : [{ id: `skills:${id}`, name: label, sourcePath: '' }]);
+  const explicit = configuredPool.filter((value) => value !== 'skills:*').map((value) => ({ id: value, name: selectorLabel(value, configuration), sourcePath: '' }));
   return [...new Map([...skills, ...explicit, ...canonicalizeWildcardOptions(configuredPool, resolved ?? [])].map((option) => [option.id, option])).values()];
 }
 
@@ -502,19 +503,18 @@ export function getClassChoiceLabel(configuration: ClassConfiguration, choice: C
 export function getClassChoiceHeading(configuration: ClassConfiguration, choice: ClassAdvancementSelection): string {
   return getClassChoiceLabel(configuration, choice).replace(/ — choose \d+$/, '');
 }
-function selectorLabel(value: string): string {
+function selectorLabel(value: string, official?: OfficialConfigurationContext): string {
   const [kind, code] = value.split(':', 2);
-  if (kind === 'languages') return languageSelectorLabel(value) ?? value;
+  if (kind === 'languages') return official === undefined ? value : languageSelectorLabel(value, official) ?? value;
+  if (kind === 'skills') return official?.skills.find((skill) => skill.id === code)?.label ?? value;
   if (kind === 'weapon' && value.split(':').length > 2) {
     const weapon = value.split(':').at(-1)!.replace(/[-_]/g, ' ');
     return weapon.toLocaleLowerCase() === 'handcrossbow' ? 'Hand Crossbow' : humanizeTraitLabel(weapon);
   }
   const labels: Record<string, Record<string, string>> = {
-    skills: { acr: 'Acrobatics', ani: 'Animal Handling', arc: 'Arcana', ath: 'Athletics', dec: 'Deception', his: 'History', ins: 'Insight', itm: 'Intimidation', inv: 'Investigation', med: 'Medicine', nat: 'Nature', prc: 'Perception', prf: 'Performance', per: 'Persuasion', rel: 'Religion', slt: 'Sleight of Hand', ste: 'Stealth', sur: 'Survival' },
     armor: { lgt: 'Light armor', med: 'Medium armor', hvy: 'Heavy armor', shl: 'Shields' },
     weapon: { sim: 'Simple weapons', mar: 'Martial weapons' },
     tool: { art: "Calligrapher's supplies", thief: "Thieves' tools" },
-    languages: { common: 'Common', elvish: 'Elvish', dwarvish: 'Dwarvish' },
     saves: { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' },
   };
   return kind === 'saves' && labels[kind]?.[code] ? `${labels[kind][code]} saving throws` : labels[kind]?.[code] ?? (kind === 'weapon' ? humanizeTraitLabel(code.replace(/[-_]/g, ' ')) : value);
@@ -568,7 +568,7 @@ export function getSelectedOriginId(document: CharacterDocument): string {
   return document.origin?.id ?? '';
 }
 
-export function getSpeciesRenderState(document: CharacterDocument, summary: SpeciesSourceSummary | undefined, configuration?: SpeciesConfiguration): (SpeciesRenderState & { grants?: SpeciesConfiguration['grants']; choices?: SpeciesChoiceRenderControl[]; warnings?: string[] }) | null {
+export function getSpeciesRenderState(document: CharacterDocument, summary: SpeciesSourceSummary | undefined, configuration?: SpeciesConfiguration, official?: OfficialConfigurationContext): (SpeciesRenderState & { grants?: SpeciesConfiguration['grants']; choices?: SpeciesChoiceRenderControl[]; warnings?: string[] }) | null {
   if (document.origin === undefined || (summary === undefined && configuration === undefined)) return null;
   const configurationWarnings = (value: SpeciesConfiguration): string[] => value.choices.filter((choice) => isSpeciesChoiceAvailable(choice, value)).flatMap((choice) => choice.selected.some((selected) => !choice.options.some((option) => option.value === selected)) ? [`Choice "${choice.key}" contains a disallowed value`] : []).concat(value.diagnostics);
   if (summary === undefined && configuration !== undefined) return { kind: 'species-summary', name: configuration.origin.identifier, sourcePath: configuration.origin.sourcePath, automatic: [], pending: [], dependencies: [], unresolvedDependencies: [], unresolvedWarnings: [], grants: configuration.grants, choices: configuration.choices.filter((choice) => isSpeciesChoiceAvailable(choice, configuration)).map((choice) => ({ key: choice.key, label: choice.label, required: choice.count, options: choice.options.map((option) => ({ value: option.value, label: option.label, ...(option.description === undefined ? {} : { description: option.description }) })), selected: choice.selected })), warnings: configurationWarnings(configuration) };
@@ -598,8 +598,8 @@ export function getSpeciesRenderState(document: CharacterDocument, summary: Spec
     ...(summary.features === undefined ? {} : { features: getEligibleSpeciesFeatures(document, summary, targetLevel).map((feature) => ({ ...feature, ...(isSpeciesFeatureSelected(document, feature) ? { selected: true } : {}) })) }),
     automatic: automatic.map(toEntry), pending: pending.map(toEntry),
     dependencies: uniqueDependencies(summary.advancements.filter((entry) => entry.level <= targetLevel).flatMap((entry) => entry.dependencies.map(toDependency).filter((dependency): dependency is SpeciesRenderDependency => dependency !== null))),
-    unresolvedDependencies: summary.advancements.flatMap((entry) => entry.dependencies.filter((dependency) => dependency.source === null && !isSupportedSelector(dependency.uuid)).map((dependency) => dependency.uuid)),
-    unresolvedWarnings: summary.advancements.flatMap((entry) => entry.dependencies.filter((dependency) => dependency.source === null && !isSupportedSelector(dependency.uuid)).map((dependency) => `Unresolved dependency UUID: ${dependency.uuid}`)),
+    unresolvedDependencies: summary.advancements.flatMap((entry) => entry.dependencies.filter((dependency) => dependency.source === null && !isSupportedSelector(dependency.uuid, official)).map((dependency) => dependency.uuid)),
+    unresolvedWarnings: summary.advancements.flatMap((entry) => entry.dependencies.filter((dependency) => dependency.source === null && !isSupportedSelector(dependency.uuid, official)).map((dependency) => `Unresolved dependency UUID: ${dependency.uuid}`)),
     ...(configuration === undefined ? {} : { grants: configuration.grants, choices: configuration.choices.filter((choice) => isSpeciesChoiceAvailable(choice, configuration)).map((choice) => ({ key: choice.key, label: choice.label, required: choice.count, options: choice.options.map((option) => ({ value: option.value, label: option.label, ...(option.description === undefined ? {} : { description: option.description }), ...(option.damageTypes === undefined ? {} : { damageTypes: option.damageTypes }) })), selected: choice.selected })), warnings: configurationWarnings(configuration) }),
   };
 }
@@ -632,7 +632,7 @@ function formatTraitValue(value: unknown): string {
 }
 function humanizeTraitLabel(value: string): string { return value.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (letter) => letter.toUpperCase()); }
 
-export function renderSpeciesChoiceControls(root: HTMLElement, choices: SpeciesChoiceRenderControl[], configuration: SpeciesConfiguration, onChange: (configuration: SpeciesConfiguration) => void, knownLanguages: ReadonlySet<string> = new Set()): void {
+export function renderSpeciesChoiceControls(root: HTMLElement, choices: SpeciesChoiceRenderControl[], configuration: SpeciesConfiguration, onChange: (configuration: SpeciesConfiguration) => void, knownLanguages: ReadonlySet<string> = new Set(), official?: OfficialConfigurationContext): void {
   const current = { value: configuration };
   root.createEl('h4', { text: 'Choose your options' });
   for (const choice of choices.filter((entry) => { const sourceChoice = current.value.choices.find((candidate) => candidate.key === entry.key); return sourceChoice === undefined || !isDraconicResistanceChoice(sourceChoice); })) {
@@ -646,8 +646,8 @@ export function renderSpeciesChoiceControls(root: HTMLElement, choices: SpeciesC
       if (damageTypes.length > 0) descriptions.push(`Resistance: ${damageTypes.map(humanizeTraitLabel).join(', ')}`);
       if (selectedDetails !== undefined) selectedDetails.textContent = descriptions.join('\n\n');
     };
-    const selectedLanguageKeys = new Set(choice.selected.filter((value) => value.startsWith('languages:')).map(languageSelectorKey));
-    const options = choice.options.filter((option) => !option.value.startsWith('languages:') || !knownLanguages.has(languageSelectorKey(option.value)) || selectedLanguageKeys.has(languageSelectorKey(option.value)));
+    const selectedLanguageKeys = new Set(choice.selected.filter((value) => value.startsWith('languages:')).map((value) => official === undefined ? value.toLowerCase() : languageSelectorKey(value, official)));
+    const options = choice.options.filter((option) => !option.value.startsWith('languages:') || official === undefined || !knownLanguages.has(languageSelectorKey(option.value, official)) || selectedLanguageKeys.has(languageSelectorKey(option.value, official)));
     renderRepeatedDropdownChoice(field, {
       count: choice.required,
       options,
@@ -714,9 +714,9 @@ function renderSpellcastingAbility(root: HTMLElement, choices: SpellChoice[], ch
   });
 }
 
-export function renderSpeciesConfigurationControls(root: HTMLElement, state: SpeciesConfigurationRenderInput, configuration: SpeciesConfiguration, onChange: (configuration: SpeciesConfiguration) => void, knownLanguages: ReadonlySet<string> = new Set()): void {
+export function renderSpeciesConfigurationControls(root: HTMLElement, state: SpeciesConfigurationRenderInput, configuration: SpeciesConfiguration, onChange: (configuration: SpeciesConfiguration) => void, knownLanguages: ReadonlySet<string> = new Set(), official?: OfficialConfigurationContext): void {
   const configurationRef = { current: configuration };
-  if (state.choices) renderSpeciesChoiceControls(root, state.choices, configurationRef.current, (next) => { configurationRef.current = next; onChange(next); }, knownLanguages);
+  if (state.choices) renderSpeciesChoiceControls(root, state.choices, configurationRef.current, (next) => { configurationRef.current = next; onChange(next); }, knownLanguages, official);
   if (state.spellChoices) {
     const update = (nextChoices: SpellChoice[]): void => {
     const changed = nextChoices.find((choice) => {
@@ -755,7 +755,7 @@ export function renderSpeciesConfigurationControls(root: HTMLElement, state: Spe
 
 export class CharacterView extends ItemView {
   private readonly store: CharacterStore;
-  private readonly sourceReader: SourceReader;
+  private sourceReader: SourceReader;
   private file: TFile | null = null;
   private document: CharacterDocument | null = null;
   private savedDocument: CharacterDocument | undefined;
@@ -777,14 +777,24 @@ export class CharacterView extends ItemView {
   private activeSection: CharacterCreationSectionId | undefined;
   private classLevelPreview: { sourcePath: string; level: number } | undefined;
 
-  constructor(leaf: WorkspaceLeaf, store: CharacterStore, sourceReader: SourceReader, sourceIndex: SourceIndex) {
+  private configuration?: OfficialConfigurationContext;
+
+  constructor(leaf: WorkspaceLeaf, store: CharacterStore, sourceReader: SourceReader, sourceIndex: SourceIndex, configuration?: OfficialConfigurationContext) {
     super(leaf);
     this.store = store;
     this.sourceReader = sourceReader;
     this.sourceIndex = sourceIndex;
+    this.configuration = configuration;
     this.navigation = false;
   }
-  private readonly sourceIndex: SourceIndex;
+  private sourceIndex: SourceIndex;
+
+  replaceSourceRuntime(sourceReader: SourceReader, sourceIndex: SourceIndex, configuration: OfficialConfigurationContext): void {
+    this.sourceReader = sourceReader;
+    this.sourceIndex = sourceIndex;
+    this.configuration = configuration;
+    if (this.opened) void this.render();
+  }
 
   getViewType(): string { return CHARACTER_VIEW_TYPE; }
   getDisplayText(): string { return this.document?.name ?? 'Character sheet'; }
@@ -976,7 +986,8 @@ export class CharacterView extends ItemView {
   private openCurrencyModal(): void {
     const currency = this.document?.mutable?.inventory.currency;
     if (currency === undefined) return;
-    new CurrencyModal(this.app, { ...currency }, (operation, denomination, amount) => this.applyCurrencyChange(operation, denomination, amount)).open();
+    if (this.configuration === undefined) return;
+    new CurrencyModal(this.app, { ...currency }, this.configuration, (operation, denomination, amount) => this.applyCurrencyChange(operation, denomination, amount)).open();
   }
 
   private openManageItems(): void {
@@ -1003,7 +1014,8 @@ export class CharacterView extends ItemView {
     this.queueUpdate((document) => {
       if (document.mutable === undefined) throw new Error('Mutable currency is unavailable.');
       const inventory = document.mutable.inventory;
-      const currency = applyCurrencyTransaction(inventory.currency, operation, denomination, amount);
+      if (this.configuration === undefined) throw new Error('Official source configuration is unavailable. Repair the Foundry source installation.');
+      const currency = applyCurrencyTransaction(inventory.currency, operation, denomination, amount, this.configuration);
       return withMutableState(document, { ...document.mutable, inventory: { ...inventory, currency } });
     });
   }
@@ -1117,7 +1129,7 @@ export class CharacterView extends ItemView {
   }
 
   private async loadCharacterSheetSources(document: CharacterDocument): Promise<CharacterSheetSources> {
-    const sources: CharacterSheetSources = { warnings: [] };
+    const sources: CharacterSheetSources = { ...(this.configuration === undefined ? {} : { configuration: this.configuration }), warnings: [] };
     const ruleset = document.ruleset;
     if (ruleset === null) return sources;
     const loadSpecies = async (): Promise<void> => {
@@ -1606,11 +1618,11 @@ export class CharacterView extends ItemView {
     if (this.document!.origin === undefined) return;
     const summary = await this.sourceIndex.getSpeciesSummary(this.document!.ruleset, this.document!.origin.sourcePath);
     const snapshot = { owner: 'foundryvtt', repo: 'dnd5e', branch: this.document!.foundry.sourceBranch, commit: this.document!.foundry.sourceCommit, systemVersion: this.document!.foundry.systemVersion };
-    const built = buildSpeciesConfiguration(summary, snapshot);
+    const built = buildSpeciesConfiguration(summary, snapshot, 1, this.configuration);
     const source = { origin: this.document!.origin, summary, grants: built.grants, choices: built.choices, spellChoices: built.spellChoices };
     const restored = this.document!.speciesConfiguration === undefined ? built : restoreSpeciesConfiguration(this.document!.speciesConfiguration, source);
     const configuration = { ...restored, diagnostics: [...restored.diagnostics, ...validateSpeciesConfiguration(restored, { ...source, snapshot })] };
-    await this.renderSpeciesSummary(root, getSpeciesRenderState(this.document!, summary, configuration)!, configuration);
+    await this.renderSpeciesSummary(root, getSpeciesRenderState(this.document!, summary, configuration, this.configuration)!, configuration);
   }
 
   private renderComingSoon(root: HTMLElement, message: string): void {
@@ -1753,7 +1765,7 @@ export class CharacterView extends ItemView {
     const speciesProficiencyConfiguration = speciesProficiencySource === undefined || this.document!.origin === undefined
       ? undefined
       : (() => {
-          const speciesBuilt = buildSpeciesConfiguration(speciesProficiencySource, { owner: 'foundryvtt', repo: 'dnd5e', branch: this.document!.foundry.sourceBranch, commit: this.document!.foundry.sourceCommit, systemVersion: this.document!.foundry.systemVersion });
+          const speciesBuilt = buildSpeciesConfiguration(speciesProficiencySource, { owner: 'foundryvtt', repo: 'dnd5e', branch: this.document!.foundry.sourceBranch, commit: this.document!.foundry.sourceCommit, systemVersion: this.document!.foundry.systemVersion }, 1, this.configuration);
           const speciesSelection = this.document!.speciesConfiguration;
           return speciesSelection === undefined ? speciesBuilt : restoreSpeciesConfiguration(speciesSelection, { origin: this.document!.origin!, summary: speciesProficiencySource, grants: speciesBuilt.grants, choices: speciesBuilt.choices, spellChoices: speciesBuilt.spellChoices });
         })();
@@ -1821,7 +1833,7 @@ export class CharacterView extends ItemView {
           return current === undefined || changedSelection === undefined
             ? withClassProgression(document, toClassProgressionSelection(next))
             : withClassProgression(document, mergeClassSelection(current, changedSelection));
-        }), choice.advancementId, spellQuery, resolvedPools, expertiseProficiencies, weaponTraining, knownLanguages);
+        }), choice.advancementId, spellQuery, resolvedPools, expertiseProficiencies, weaponTraining, knownLanguages, this.configuration);
       }
     }
     if (state.startingEquipment) {
@@ -1927,7 +1939,7 @@ export class CharacterView extends ItemView {
     traits.createEl('h4', { text: 'Core traits' });
     const list = traits.createEl('dl');
     list.createEl('dt', { text: 'Hit die' }); list.createEl('dd', { text: state.hitDie });
-    if (state.proficiencies) for (const [label, values] of [['Armor', state.proficiencies.armor], ['Weapons', state.proficiencies.weapons], ['Saving throws', state.proficiencies.savingThrows], ['Languages', state.proficiencies.languages]] as const) if (values.length > 0) { list.createEl('dt', { text: label }); list.createEl('dd', { text: [...new Set(values.map((value) => label === 'Weapons' ? weaponLabels?.get(value) ?? selectorLabel(value) : selectorLabel(value)))].join(', ') }); }
+    if (state.proficiencies) for (const [label, values] of [['Armor', state.proficiencies.armor], ['Weapons', state.proficiencies.weapons], ['Saving throws', state.proficiencies.savingThrows], ['Languages', state.proficiencies.languages]] as const) if (values.length > 0) { list.createEl('dt', { text: label }); list.createEl('dd', { text: [...new Set(values.map((value) => label === 'Weapons' ? weaponLabels?.get(value) ?? selectorLabel(value, this.configuration) : selectorLabel(value, this.configuration)))].join(', ') }); }
   }
 
   private renderClassCallout(root: HTMLElement, label: string, open: boolean, render: (content: HTMLElement) => void): HTMLElement {
@@ -2025,15 +2037,17 @@ export class CharacterView extends ItemView {
     if (values.length === 0) return;
     root.createEl('h4', { text: label });
     const list = root.createEl('ul');
-    for (const value of values) list.createEl('li', { text: selectorLabel(value) });
+    for (const value of values) list.createEl('li', { text: selectorLabel(value, this.configuration) });
   }
 
   private renderBackgroundLanguageChoice(root: HTMLElement, summary: BackgroundSourceSummary | string[], selected: string[], count: number, knownLanguages: ReadonlySet<string> = new Set()): void {
     const field = root.createDiv({ cls: 'guided-character-sheet__choice' });
     field.createEl('label', { text: `Choose ${count} languages` });
-    const selectedKeys = new Set(selected.map(languageSelectorKey));
-    const options = (Array.isArray(summary) ? summary.flatMap((value) => languageSelectorOptions(value)) : getBackgroundLanguageOptions(summary))
-      .filter((option) => !knownLanguages.has(languageSelectorKey(option.value)) || selectedKeys.has(languageSelectorKey(option.value)));
+    const official = this.configuration;
+    if (official === undefined) { field.createDiv({ text: 'Official language configuration is unavailable. Repair the Foundry sources.', cls: 'guided-character-sheet__warning' }); return; }
+    const selectedKeys = new Set(selected.map((value) => languageSelectorKey(value, official)));
+    const options = (Array.isArray(summary) ? summary.flatMap((value) => languageSelectorOptions(value, official)) : getBackgroundLanguageOptions(summary, official))
+      .filter((option) => !knownLanguages.has(languageSelectorKey(option.value, official)) || selectedKeys.has(languageSelectorKey(option.value, official)));
     const normalizedSelected = selected.map((value) => options.find((option) => option.value === value || option.value.replace(/^languages:(?:standard|exotic):/, 'languages:') === value)?.value ?? value);
     const status = field.createDiv({ text: normalizedSelected.length === count ? `${count} languages selected.` : `Select ${count - normalizedSelected.length} more language${count - normalizedSelected.length === 1 ? '' : 's'}.` });
     renderRepeatedDropdownChoice(field, {
@@ -2045,7 +2059,7 @@ export class CharacterView extends ItemView {
       unavailableLabel: (value) => `${value} (unavailable)`,
     }, (values) => {
       status.textContent = values.length === count ? `${count} languages selected.` : `Select ${count - values.length} more language${count - values.length === 1 ? '' : 's'}.`;
-      if (values.length === count) this.queueUpdate((document) => withBackgroundLanguages(document, values, count));
+      if (values.length === count) this.queueUpdate((document) => withBackgroundLanguages(document, values, count, official));
     });
   }
 
@@ -2170,7 +2184,7 @@ export class CharacterView extends ItemView {
       ]);
       const knownLanguages = getKnownLanguageKeys(this.document!, { warnings: [], species: undefined, class: classSummary, background: backgroundSummary });
       this.renderSpeciesCallout(root, 'Species choices', true, (content) => {
-        renderSpeciesConfigurationControls(content, { choices: state.choices, spellChoices: getAvailableSpeciesSpellChoices(configuration), spellcastingAbility: configuration.spellcastingAbility, warnings: state.warnings, unresolvedWarnings: state.unresolvedWarnings }, configuration, (next) => this.queueUpdate((document) => withSpeciesConfiguration(document, next)), knownLanguages);
+        renderSpeciesConfigurationControls(content, { choices: state.choices, spellChoices: getAvailableSpeciesSpellChoices(configuration), spellcastingAbility: configuration.spellcastingAbility, warnings: state.warnings, unresolvedWarnings: state.unresolvedWarnings }, configuration, (next) => this.queueUpdate((document) => withSpeciesConfiguration(document, next)), knownLanguages, this.configuration);
       });
     }
     for (const warning of state.unresolvedWarnings) root.createDiv({ text: warning, cls: 'guided-character-sheet__warning' });
@@ -2368,7 +2382,7 @@ function hasValidCreationAbilityScores(document: CharacterDocument): boolean {
 }
 function pointBuyStatusText(draft: PointBuyDraft): string { const remaining = pointBuyRemaining(draft.base); return remaining === 0 ? 'Point Buy complete: exactly 27 points spent.' : `Spend exactly 27 points; ${remaining} points remaining.`; }
 function abilityLabel(ability: Ability | string): string { return ({ str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' } as const)[ability as Ability] ?? ability; }
-function backgroundLanguageLabel(value: string): string { const key = value.split(':').at(-1) ?? value; return selectorLabel(`languages:${key}`); }
+function backgroundLanguageLabel(value: string, official?: OfficialConfigurationContext): string { return selectorLabel(value, official); }
 function formatModifier(value: number): string { return value >= 0 ? `+${value}` : String(value); }
 function equipmentSearchSelector(node: EquipmentPackageNode): string {
   if (node.semantic === undefined) return '*';
