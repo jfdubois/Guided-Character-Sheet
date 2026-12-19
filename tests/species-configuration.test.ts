@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { createCharacterDocument, withOrigin, withRuleset } from '../src/character-model';
-import { buildSpeciesConfiguration, createSpeciesConfiguration, getAvailableSpeciesSpellChoices, isSpeciesChoiceAvailable, isSupportedSelector, restoreSpeciesConfiguration, setSpeciesChoice, setSpeciesSize, setSpeciesSpellChoice, setSpeciesSpellcastingAbility, toSpeciesConfigurationSelection, validateSpeciesConfiguration, type SpeciesConfigurationSource } from '../src/species-configuration';
+import { buildSpeciesConfiguration as buildSpeciesConfigurationCore, createSpeciesConfiguration, getAvailableSpeciesSpellChoices, isSpeciesChoiceAvailable, isSupportedSelector, restoreSpeciesConfiguration, setSpeciesChoice, setSpeciesSize, setSpeciesSpellChoice, setSpeciesSpellcastingAbility, toSpeciesConfigurationSelection, validateSpeciesConfiguration, type SpeciesConfigurationSource } from '../src/species-configuration';
+import { officialConfigurationFixture } from './support/official-configuration';
 import { createSourceIndex, type SourceReaderAdapter, type SpeciesSourceSummary } from '../src/character-sources';
 import type { SpellChoice } from '../src/spell-configuration';
 import type { FoundrySourceReference, FoundrySpellSummary } from '../src/foundry-source-catalog';
 
 const snapshot = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', commit: 'a'.repeat(40), systemVersion: '6.0.0' };
+function buildSpeciesConfiguration(summary: Parameters<typeof buildSpeciesConfigurationCore>[0], snapshot: Parameters<typeof buildSpeciesConfigurationCore>[1], targetLevel = 1) { return buildSpeciesConfigurationCore(summary, snapshot, targetLevel, officialConfigurationFixture); }
 const origin = { sourcePath: 'packs/_source/origins24/species/elf.yml', identifier: 'elf', id: 'elf-id' };
 const summary: SpeciesSourceSummary = { source: { sourcePath: origin.sourcePath, pack: 'dnd5e.origins24', type: 'race', id: origin.id, identifier: origin.identifier, name: 'Elf' }, ruleset: '2024', advancements: [] };
 
@@ -606,7 +608,7 @@ describe('species configuration', () => {
     ] }, snapshot);
     expect(result.choices[0]).toMatchObject({ count: 2, options: [
       { value: 'skills:ins', label: 'Insight', source: { type: 'skill' } },
-      { value: 'languages:elvish', source: { type: 'language' } },
+      { value: 'languages:standard:elvish', source: { type: 'language' } },
       { value: 'abilities:int', source: { type: 'ability' } },
       { value: 'feats:magic-initiate', source: { type: 'feat' } },
     ] });

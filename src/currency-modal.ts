@@ -1,18 +1,18 @@
 import { Modal, type App } from 'obsidian';
 import type { InventoryCurrency } from './inventory';
+import type { OfficialConfigurationContext } from './official-configuration';
 import { applyCurrencyTransaction, CURRENCY_DENOMINATIONS, type CurrencyDenomination, type CurrencyOperation } from './currency-transaction';
 
-const CURRENCY_NAMES: Readonly<Record<CurrencyDenomination, string>> = { pp: 'Platinum', gp: 'Gold', ep: 'Electrum', sp: 'Silver', cp: 'Copper' };
-const DENOMINATIONS = CURRENCY_DENOMINATIONS.map((key) => ({ key, name: CURRENCY_NAMES[key] }));
 
 export class CurrencyModal extends Modal {
-  constructor(app: App, private readonly currency: InventoryCurrency, private readonly onConfirm: (operation: CurrencyOperation, denomination: CurrencyDenomination, amount: number) => void) { super(app); }
+  constructor(app: App, private readonly currency: InventoryCurrency, private readonly configuration: OfficialConfigurationContext, private readonly onConfirm: (operation: CurrencyOperation, denomination: CurrencyDenomination, amount: number) => void) { super(app); }
 
   onOpen(): void {
     this.titleEl.setText('Manage currency');
     this.contentEl.createDiv({ text: 'Current balance', cls: 'guided-character-sheet__currency-heading' });
     const balances = this.contentEl.createDiv({ cls: 'guided-character-sheet__currency-balances' });
-    for (const { key, name } of DENOMINATIONS) balances.createDiv({ text: `${this.currency[key]} ${key.toUpperCase()}`, attr: { 'aria-label': `${name}: ${this.currency[key]}` } });
+    const denominations = CURRENCY_DENOMINATIONS.map((key) => ({ key, name: this.configuration.currencies[key]?.label ?? key.toUpperCase() }));
+    for (const { key, name } of denominations) balances.createDiv({ text: `${this.currency[key]} ${key.toUpperCase()}`, attr: { 'aria-label': `${name}: ${this.currency[key]}` } });
 
     const actionField = this.contentEl.createDiv({ cls: 'guided-character-sheet__currency-field' });
     actionField.createEl('label', { text: 'Action' });
@@ -24,7 +24,7 @@ export class CurrencyModal extends Modal {
     const denominationField = this.contentEl.createDiv({ cls: 'guided-character-sheet__currency-field' });
     denominationField.createEl('label', { text: 'Denomination' });
     const denomination = denominationField.createEl('select', { attr: { 'aria-label': 'Currency denomination' } });
-    for (const { key, name } of DENOMINATIONS) denomination.createEl('option', { value: key, text: `${name} (${key.toUpperCase()})` });
+    for (const { key, name } of denominations) denomination.createEl('option', { value: key, text: `${name} (${key.toUpperCase()})` });
     denomination.value = 'gp';
 
     const amountField = this.contentEl.createDiv({ cls: 'guided-character-sheet__currency-field' });
@@ -48,8 +48,8 @@ export class CurrencyModal extends Modal {
       const chosenAction: CurrencyOperation = action.value === 'add' ? 'add' : 'spend';
       const chosenDenomination = denomination.value as CurrencyDenomination;
       try {
-        const next = applyCurrencyTransaction(this.currency, chosenAction, chosenDenomination, count);
-        const formatted = DENOMINATIONS.map(({ key }) => `${next[key]} ${key.toUpperCase()}`).join(', ');
+        const next = applyCurrencyTransaction(this.currency, chosenAction, chosenDenomination, count, this.configuration);
+        const formatted = denominations.map(({ key }) => `${next[key]} ${key.toUpperCase()}`).join(', ');
         preview.createDiv({ text: `After ${chosenAction === 'add' ? 'adding' : 'spending'}: ${formatted}` });
         confirm.disabled = false;
       } catch (error) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AbilityScoreSelection } from '../src/ability-scores';
-import { projectCharacterSheet } from '../src/character-sheet-model';
+import { projectCharacterSheet as projectCharacterSheetCore } from '../src/character-sheet-model';
 import { buildClassConfiguration, setClassSelection, toClassProgressionSelection } from '../src/class-configuration';
 import type { CharacterDocument } from '../src/character-model';
 import type { BackgroundSourceSummary, ClassSourceSummary, SpeciesSourceSummary } from '../src/character-sources';
@@ -8,6 +8,9 @@ import type { FoundryItemSummary, FoundrySourceReference } from '../src/foundry-
 import { createPinnedSourceIndex } from './support/pinned-foundry-source';
 import { getEligibleClassFeatures } from '../src/class-feature-eligibility';
 import { draconicSorceryHitPointsPerLevel } from '../src/passive-effects';
+import { officialConfigurationFixture } from './support/official-configuration';
+
+function projectCharacterSheet(document: Parameters<typeof projectCharacterSheetCore>[0], sources: Parameters<typeof projectCharacterSheetCore>[1]) { return projectCharacterSheetCore(document, { ...sources, configuration: officialConfigurationFixture }); }
 
 const abilityScores: AbilityScoreSelection = {
   method: 'standard-array',

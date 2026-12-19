@@ -2,6 +2,7 @@ import type { CharacterOriginReference, CharacterFoundryReference } from './char
 import type { SourceSnapshot } from './source-tree';
 import type { SpeciesSourceSummary } from './character-sources';
 import { isRecord, stringValues } from './foundry-utils';
+import type { OfficialConfigurationContext } from './official-configuration';
 import { languageSelectorOptions, type FoundrySourceReference } from './foundry-source-catalog';
 import { setSpellChoice, setSpellcastingAbility, validateSpellChoices, type PersistedSpellChoiceSelection, type SpellChoice, type SpellChoiceOption, type SpellChoiceSelection } from './spell-configuration';
 
@@ -99,7 +100,7 @@ export function createSpeciesConfiguration(origin: CharacterOriginReference, sna
   };
 }
 
-export function buildSpeciesConfiguration(summary: SpeciesSourceSummary, snapshot: SourceSnapshot, targetLevel = 1): SpeciesConfiguration {
+export function buildSpeciesConfiguration(summary: SpeciesSourceSummary, snapshot: SourceSnapshot, targetLevel = 1, official?: OfficialConfigurationContext): SpeciesConfiguration {
   const configuration = createSpeciesConfiguration({ sourcePath: summary.source.sourcePath, identifier: summary.source.identifier ?? '', id: summary.source.id }, snapshot);
   const grants: SpeciesGrant[] = [];
   const grantSources = new Set<string>();
@@ -148,11 +149,11 @@ export function buildSpeciesConfiguration(summary: SpeciesSourceSummary, snapsho
         const value = dependency.uuid === 'tool:*' ? `tool:${dependency.source.identifier ?? dependency.source.id}` : dependency.uuid;
         return [{ value, label, source: toRecordReference(dependency.source), ...(feature?.description === undefined ? {} : { description: feature.description }), ...(feature?.damageTypes === undefined ? {} : { damageTypes: feature.damageTypes }) }];
       }
-      if (dependency.uuid === 'skills:*') return Object.entries(FOUNDRY_SKILL_LABELS).map(([id, label]) => ({ value: `skills:${id}`, label, source: selectorReference(`skills:${id}`, advancement.raw) }));
-      if (dependency.uuid.startsWith('languages:')) return languageSelectorOptions(dependency.uuid).map((option) => ({ value: option.value, label: option.label, source: selectorReference(option.value, advancement.raw) }));
-      return isSupportedSelector(dependency.uuid) ? [{ value: dependency.uuid, label: selectorLabel(dependency.uuid), source: selectorReference(dependency.uuid, advancement.raw) }] : [];
+      if (dependency.uuid === 'skills:*') return (official?.skills ?? []).flatMap(({ id, label }) => label === undefined ? [] : [{ value: `skills:${id}`, label, source: selectorReference(`skills:${id}`, advancement.raw) }]);
+      if (dependency.uuid.startsWith('languages:')) return (official === undefined ? [] : languageSelectorOptions(dependency.uuid, official)).map((option) => ({ value: option.value, label: option.label, source: selectorReference(option.value, advancement.raw) }));
+      return isSupportedSelector(dependency.uuid, official) ? [{ value: dependency.uuid, label: selectorLabel(dependency.uuid, official), source: selectorReference(dependency.uuid, advancement.raw) }] : [];
     });
-    for (const dependency of advancement.dependencies.filter((entry) => !entry.source && !isSupportedSelector(entry.uuid))) diagnostics.push(unresolvedMessage(summary, advancement, dependency.uuid, 'choice', isMalformedSelector(dependency.uuid) ? 'malformed selector' : 'unsupported selector'));
+    for (const dependency of advancement.dependencies.filter((entry) => !entry.source && !isSupportedSelector(entry.uuid, official))) diagnostics.push(unresolvedMessage(summary, advancement, dependency.uuid, 'choice', isMalformedSelector(dependency.uuid) ? 'malformed selector' : 'unsupported selector'));
     if (count === undefined || options.length === 0) { diagnostics.push(unsupportedMessage(summary, advancement)); continue; }
     choices.push({ key, level: advancement.level, label: choiceLabel(advancement, pool), count, source: { id: advancement.id, type: advancement.type }, options, selected: [], ...(advancement.requiresChoice === undefined ? {} : { requiresChoice: advancement.requiresChoice }), raw: advancement.raw });
   }
@@ -565,12 +566,6 @@ function unsupportedMessage(summary: SpeciesSourceSummary, advancement: { id: st
 function unresolvedMessage(summary: SpeciesSourceSummary, advancement: { id: string; type: string }, uuid: string, kind: string, reason = 'unresolved source dependency'): string { return `Unresolved species ${kind} dependency at ${summary.source.sourcePath}: ${advancement.id} (${advancement.type}) -> ${uuid} (${reason})`; }
 function isMalformedSelector(value: string): boolean { return !isSelector(value); }
 function isSelector(value: string): boolean { return /^[A-Za-z][A-Za-z0-9_-]*(?::[^:]+)+$/.test(value); }
-export const FOUNDRY_SKILL_LABELS: Readonly<Record<string, string>> = {
-  acr: 'Acrobatics', ani: 'Animal Handling', arc: 'Arcana', ath: 'Athletics', dec: 'Deception',
-  his: 'History', ins: 'Insight', itm: 'Intimidation', inv: 'Investigation', med: 'Medicine',
-  nat: 'Nature', prc: 'Perception', prf: 'Performance', per: 'Persuasion', rel: 'Religion',
-  slt: 'Sleight of Hand', ste: 'Stealth', sur: 'Survival',
-};
-export function isSupportedSelector(value: string): boolean { return value === 'skills:*' || value === 'tool:*' || languageSelectorOptions(value).length > 0 || /^(?!.*\*)(abilities|feats|dr|tool):[^:]+(?::[^:]+)*$/.test(value) || /^(weapon|armor|focus):[^:]+(?::[^:]+)*$/.test(value) || /^skills:(?:acr|ani|arc|ath|dec|his|ins|itm|inv|med|nat|prc|per|rel|slt|ste|sur)$/.test(value); }
+export function isSupportedSelector(value: string, official?: OfficialConfigurationContext): boolean { return value === 'skills:*' || value === 'tool:*' || (official !== undefined && languageSelectorOptions(value, official).length > 0) || /^(?!.*\*)(abilities|feats|dr|tool):[^:]+(?::[^:]+)*$/.test(value) || /^(weapon|armor|focus):[^:]+(?::[^:]+)*$/.test(value) || (official?.skills.some((skill) => value === `skills:${skill.id}`) ?? false); }
 function selectorReference(value: string, raw: Record<string, unknown>): SpeciesRecordReference { const category = value.split(':')[0]; const configuration = isRecord(raw.configuration) ? raw.configuration : {}; const semanticType = typeof configuration.type === 'string' ? configuration.type : isRecord(configuration.restriction) && typeof configuration.restriction.type === 'string' ? configuration.restriction.type : undefined; const type = semanticType ?? (category === 'skills' ? 'skill' : category === 'languages' ? 'language' : category === 'abilities' ? 'ability' : category === 'dr' ? 'damage-resistance' : category === 'feats' ? 'feat' : category); return { id: value, type }; }
-function selectorLabel(value: string): string { const parts = value.split(':'); const category = parts[0]; const id = parts.at(-1); if (category === 'skills' && id !== undefined && FOUNDRY_SKILL_LABELS[id] !== undefined) return FOUNDRY_SKILL_LABELS[id]; return (id ?? value).replace(/[-_]/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()); }
+function selectorLabel(value: string, official?: OfficialConfigurationContext): string { const parts = value.split(':'); const category = parts[0]; const id = parts.at(-1); if (category === 'skills' && id !== undefined) return official?.skills.find((skill) => skill.id === id)?.label ?? value; return (id ?? value).replace(/[-_]/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()); }

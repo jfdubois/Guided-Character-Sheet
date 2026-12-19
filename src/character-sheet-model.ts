@@ -14,6 +14,7 @@ import { getEligibleClassProficiencies } from './class-proficiency-eligibility';
 import { proficiencyBonusForLevel } from './proficiency-bonus';
 import { collectEligibleCharacterEffects } from './eligible-character-effects';
 import type { PassiveEffectContribution } from './passive-effects';
+import type { OfficialConfigurationContext } from './official-configuration';
 
 export type SheetValue<T> =
   | { kind: 'available'; value: T }
@@ -22,6 +23,7 @@ export type SheetValue<T> =
 export type CharacterSheetSection = 'abilities' | 'actions' | 'inventory' | 'spells' | 'features-and-traits' | 'background';
 
 export interface CharacterSheetSources {
+  configuration?: OfficialConfigurationContext;
   species?: SpeciesSourceSummary;
   class?: ClassSourceSummary;
   background?: BackgroundSourceSummary;
@@ -86,27 +88,6 @@ const ABILITY_LABELS: Readonly<Record<Ability, string>> = {
   str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma',
 };
 
-const SKILLS: ReadonlyArray<{ key: string; label: string; ability: Ability }> = [
-  { key: 'acr', label: 'Acrobatics', ability: 'dex' },
-  { key: 'ani', label: 'Animal handling', ability: 'wis' },
-  { key: 'arc', label: 'Arcana', ability: 'int' },
-  { key: 'ath', label: 'Athletics', ability: 'str' },
-  { key: 'dec', label: 'Deception', ability: 'cha' },
-  { key: 'his', label: 'History', ability: 'int' },
-  { key: 'ins', label: 'Insight', ability: 'wis' },
-  { key: 'itm', label: 'Intimidation', ability: 'cha' },
-  { key: 'inv', label: 'Investigation', ability: 'int' },
-  { key: 'med', label: 'Medicine', ability: 'wis' },
-  { key: 'nat', label: 'Nature', ability: 'int' },
-  { key: 'prc', label: 'Perception', ability: 'wis' },
-  { key: 'prf', label: 'Performance', ability: 'cha' },
-  { key: 'per', label: 'Persuasion', ability: 'cha' },
-  { key: 'rel', label: 'Religion', ability: 'int' },
-  { key: 'slt', label: 'Sleight of hand', ability: 'dex' },
-  { key: 'ste', label: 'Stealth', ability: 'dex' },
-  { key: 'sur', label: 'Survival', ability: 'wis' },
-];
-
 const TRAINING_LABELS: Readonly<Record<string, string>> = {
   'armor:lgt': 'Light armor',
   'armor:med': 'Medium armor',
@@ -125,6 +106,8 @@ export function isCharacterSheetSection(value: unknown): value is CharacterSheet
 
 export function projectCharacterSheet(document: CharacterDocument, sources: CharacterSheetSources): CharacterSheetProjection {
   const warnings = [...sources.warnings];
+  const skillsConfiguration = sources.configuration?.skills ?? [];
+  if (sources.configuration === undefined) warnings.push('Official source configuration is unavailable; skill rows and language labels cannot be resolved.');
   const progression = document.classProgressions?.[0];
   const canCalculateAbilities = document.abilityScores !== undefined && sources.species !== undefined && sources.class !== undefined && sources.background !== undefined;
   const results = canCalculateAbilities
@@ -144,7 +127,7 @@ export function projectCharacterSheet(document: CharacterDocument, sources: Char
   }
   const eligibleSpeciesFeatures = getEligibleSpeciesFeatures(document, sources.species);
   collectUnknownSelectors(selectors.saves, 'saves', new Set(ABILITIES), warnings);
-  collectUnknownSelectors(selectors.skills, 'skills', new Set(SKILLS.map(({ key }) => key)), warnings);
+  collectUnknownSelectors(selectors.skills, 'skills', new Set(skillsConfiguration.map(({ id }) => id)), warnings);
   const armorModes = passiveEffects.contributions.filter((effect) => effect.target === 'armor-class-calculation');
   const selectedArmorMode = armorModes[0];
   if (new Set(armorModes.map((effect) => effect.value)).size > 1) warnings.push('Conflicting Unarmored Defense calculations prevent automatic armor class projection.');
@@ -173,7 +156,12 @@ export function projectCharacterSheet(document: CharacterDocument, sources: Char
   const armorClass = inventory.kind === 'available' ? inventory.armor.armorClass : missing<number>(inventory.reason);
   const stealthDisadvantageSources = inventory.kind === 'available' ? inventory.armor.stealthDisadvantageSources : [];
   const skillBonuses = passiveSkillBonuses(passiveEffects.contributions, results);
-  const skills = SKILLS.map((skill) => {
+  const skills = skillsConfiguration.flatMap(({ id, label, ability: rawAbility }) => {
+    if (label === undefined || !(ABILITIES as readonly string[]).includes(rawAbility)) {
+      warnings.push(`Official skill configuration is incomplete for ${id}.`);
+      return [];
+    }
+    const skill = { key: id, label, ability: rawAbility as Ability };
     const row = skillRow(skill, results, proficiencyBonus, selectors.skills, selectors.expertise, canCalculateAbilities, warnings);
     const directBonus = skillBonuses.get(skill.key) ?? 0;
     const halfProficiency = !selectors.skills.has(skill.key) && proficiencyBonus.kind === 'available' && passiveEffects.contributions.some((effect) => effect.target === 'skill-check-bonus' && effect.operation === 'add-half-proficiency-if-untrained')
@@ -181,7 +169,7 @@ export function projectCharacterSheet(document: CharacterDocument, sources: Char
     const bonus = directBonus + halfProficiency;
     const annotations = passiveEffects.contributions.filter((effect) => effect.target === 'skill-advantage' && effect.value === skill.key).map((effect) => ({ marker: 'A' as const, source: effect.source.name }));
     const mergedAnnotations = [...(row.annotations ?? []), ...annotations].filter((annotation, index, all) => all.findIndex((candidate) => candidate.marker === annotation.marker && candidate.source === annotation.source) === index);
-    return { ...row, modifier: row.modifier.kind === 'available' && bonus !== 0 ? available(row.modifier.value + bonus) : row.modifier, annotations: mergedAnnotations.length > 0 ? mergedAnnotations : undefined, disadvantageSources: skill.key === 'ste' ? [...stealthDisadvantageSources] : [] };
+    return [{ ...row, modifier: row.modifier.kind === 'available' && bonus !== 0 ? available(row.modifier.value + bonus) : row.modifier, annotations: mergedAnnotations.length > 0 ? mergedAnnotations : undefined, disadvantageSources: skill.key === 'ste' ? [...stealthDisadvantageSources] : [] }];
   });
   const saveAnnotations = eligibleSpeciesFeatures.flatMap((feature) => feature.rollAnnotations ?? []).filter((annotation) => annotation.target === 'saving-throw');
   const selectedResistances = new Set(document.speciesConfiguration?.choices.flatMap((choice) => choice.selected).filter((value) => value.startsWith('dr:')).map((value) => value.slice(3)) ?? []);
@@ -298,7 +286,7 @@ function savingThrow(ability: Ability, results: AbilityScoreResults | undefined,
   return { ability, label: ABILITY_LABELS[ability], proficient: available(proficient), modifier: available(results[ability].modifier + (proficient ? proficiencyBonus.value : 0)), annotations };
 }
 
-function skillRow(skill: typeof SKILLS[number], results: AbilityScoreResults | undefined, proficiencyBonus: SheetValue<number>, selectors: Set<string>, expertiseSelectors: Set<string>, proficiencyComplete: boolean, warnings: string[]): CharacterSheetProjection['skills'][number] {
+function skillRow(skill: { key: string; label: string; ability: Ability }, results: AbilityScoreResults | undefined, proficiencyBonus: SheetValue<number>, selectors: Set<string>, expertiseSelectors: Set<string>, proficiencyComplete: boolean, warnings: string[]): CharacterSheetProjection['skills'][number] {
   if (!proficiencyComplete) return { ...skill, ability: available(skill.ability), proficient: missing('Complete proficiency sources are required.'), expertise: missing('Complete proficiency sources are required.'), training: missing('Complete proficiency sources are required.'), modifier: missing('Complete proficiency sources are required.'), disadvantageSources: [] };
   const proficient = selectors.has(skill.key);
   const expertise = expertiseSelectors.has(skill.key);
@@ -430,7 +418,7 @@ function projectTraining(selectors: SelectorGroups, sources: CharacterSheetSourc
   const complete = sources.class !== undefined && sources.background !== undefined && sources.species !== undefined;
   const values = (category: 'armor' | 'weapon' | 'tool' | 'languages', keys: Set<string>): SheetValue<string[]> => {
     if (!complete) return missing('Complete proficiency sources are required.');
-    return available([...new Set([...keys].map((key) => trainingLabel(category, key, sources.toolLabels, sources.weaponLabels)))].sort((left, right) => left.localeCompare(right)));
+    return available([...new Set([...keys].map((key) => trainingLabel(category, key, sources.toolLabels, sources.weaponLabels, sources.configuration)))].sort((left, right) => left.localeCompare(right)));
   };
   return [
     { label: 'Armor', values: values('armor', selectors.armor) },
@@ -440,10 +428,10 @@ function projectTraining(selectors: SelectorGroups, sources: CharacterSheetSourc
   ];
 }
 
-function trainingLabel(category: string, key: string, toolLabels?: ReadonlyMap<string, string>, weaponLabels?: ReadonlyMap<string, string>): string {
+function trainingLabel(category: string, key: string, toolLabels?: ReadonlyMap<string, string>, weaponLabels?: ReadonlyMap<string, string>, configuration?: OfficialConfigurationContext): string {
   if (category === 'weapon') return weaponLabels?.get(`weapon:${key}`) ?? TRAINING_LABELS[`weapon:${key}`] ?? humanize(key.split(':').at(-1) ?? key);
   if (category === 'tool') return TRAINING_LABELS[`tool:${key}`] ?? toolLabels?.get(`tool:${key}`) ?? humanize(key.split(':').at(-1) ?? key);
-  if (category === 'languages') return languageSelectorLabel(`languages:${key}`) ?? humanize(key.split(':').at(-1) ?? key);
+  if (category === 'languages') return (configuration === undefined ? undefined : languageSelectorLabel(`languages:${key}`, configuration)) ?? humanize(key.split(':').at(-1) ?? key);
   return TRAINING_LABELS[`${category}:${key}`] ?? humanize(key.split(':').at(-1) ?? key);
 }
 

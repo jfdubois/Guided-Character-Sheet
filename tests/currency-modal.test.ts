@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CurrencyModal } from '../src/currency-modal';
+import { officialConfigurationFixture } from './support/official-configuration';
 
 interface Control {
   text: string;
@@ -40,7 +41,7 @@ function modalRoot(): { root: HTMLElement; controls: Control[]; messages: string
 function openCurrencyModal() {
   const rendered = modalRoot();
   const onConfirm = vi.fn();
-  const modal = new CurrencyModal({} as never, { pp: 1, gp: 2, ep: 0, sp: 0, cp: 0 }, onConfirm);
+  const modal = new CurrencyModal({} as never, { pp: 1, gp: 2, ep: 0, sp: 0, cp: 0 }, officialConfigurationFixture, onConfirm);
   Object.assign(modal, { contentEl: rendered.root, titleEl: { setText: vi.fn() }, close: vi.fn() });
   modal.onOpen();
   return { ...rendered, modal, onConfirm };

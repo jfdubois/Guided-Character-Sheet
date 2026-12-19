@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createFoundrySourceCatalog, type FoundrySourceCatalogAdapter } from '../src/foundry-source-catalog';
+import { createFoundrySourceCatalog as createCatalogCore, type FoundrySourceCatalogAdapter } from '../src/foundry-source-catalog';
+import { officialConfigurationFixture } from './support/official-configuration';
+
+function createFoundrySourceCatalog(adapter: FoundrySourceCatalogAdapter, sourceRoot: string) { return createCatalogCore(adapter, sourceRoot, officialConfigurationFixture); }
 
 function memoryAdapter(files: Record<string, string>): FoundrySourceCatalogAdapter {
   return {

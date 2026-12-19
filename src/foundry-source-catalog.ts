@@ -2,6 +2,7 @@ import { parse } from 'yaml';
 import type { CharacterRuleset } from './character-model';
 import { readFoundryActivities, readFoundryUsesDiagnostic, type FoundryActivitySummary, type FoundryDamagePartSummary, type FoundryUsesSummary } from './foundry-activity-summary';
 import { normalizeFoundryDescription } from './foundry-description';
+import type { OfficialConfigurationContext } from './official-configuration';
 
 export interface FoundrySourceCatalogAdapter {
   exists(path: string): Promise<boolean>;
@@ -121,67 +122,59 @@ export interface FoundrySourceCatalog {
   resolveSelector(selector: string, ruleset: CharacterRuleset): Promise<FoundryItemSummary[]>;
 }
 
-const FOUNDRY_LANGUAGES: ReadonlyArray<{ category: string; identifier: string; label: string }> = [
-  { category: 'standard', identifier: 'common', label: 'Common' },
-  { category: 'standard', identifier: 'draconic', label: 'Draconic' },
-  { category: 'standard', identifier: 'dwarvish', label: 'Dwarvish' },
-  { category: 'standard', identifier: 'elvish', label: 'Elvish' },
-  { category: 'standard', identifier: 'giant', label: 'Giant' },
-  { category: 'standard', identifier: 'gnomish', label: 'Gnomish' },
-  { category: 'standard', identifier: 'goblin', label: 'Goblin' },
-  { category: 'standard', identifier: 'halfling', label: 'Halfling' },
-  { category: 'standard', identifier: 'orc', label: 'Orc' },
-  { category: 'standard', identifier: 'sign', label: 'Common Sign' },
-  { category: 'exotic', identifier: 'aarakocra', label: 'Aarakocra' },
-  { category: 'exotic', identifier: 'abyssal', label: 'Abyssal' },
-  { category: 'exotic', identifier: 'cant', label: "Thieves' Cant" },
-  { category: 'exotic', identifier: 'celestial', label: 'Celestial' },
-  { category: 'exotic', identifier: 'deep', label: 'Deep Speech' },
-  { category: 'exotic', identifier: 'druidic', label: 'Druidic' },
-  { category: 'exotic', identifier: 'gith', label: 'Gith' },
-  { category: 'exotic', identifier: 'gnoll', label: 'Gnoll' },
-  { category: 'exotic', identifier: 'infernal', label: 'Infernal' },
-  { category: 'exotic', identifier: 'primordial:aquan', label: 'Primordial (Aquan)' },
-  { category: 'exotic', identifier: 'primordial:auran', label: 'Primordial (Auran)' },
-  { category: 'exotic', identifier: 'primordial:ignan', label: 'Primordial (Ignan)' },
-  { category: 'exotic', identifier: 'primordial:terran', label: 'Primordial (Terran)' },
-  { category: 'exotic', identifier: 'sylvan', label: 'Sylvan' },
-  { category: 'exotic', identifier: 'undercommon', label: 'Undercommon' },
-];
-
-export function languageSelectorOptions(selector: string): FoundryLanguageOption[] {
+export function languageSelectorOptions(selector: string): FoundryLanguageOption[];
+export function languageSelectorOptions(selector: string, configuration: OfficialConfigurationContext): FoundryLanguageOption[];
+export function languageSelectorOptions(selector: string, configuration?: OfficialConfigurationContext): FoundryLanguageOption[] {
+  if (configuration === undefined) return [];
   const parts = selector.toLocaleLowerCase().split(':');
   if (parts[0] !== 'languages') return [];
-  const candidates = parts.length === 2 && parts[1] === '*' ? FOUNDRY_LANGUAGES
-    : parts.length === 3 && parts[2] === '*' ? FOUNDRY_LANGUAGES.filter((language) => language.category === parts[1])
-      : parts.length === 3 ? FOUNDRY_LANGUAGES.filter((language) => `${language.category}:${language.identifier}` === `${parts[1]}:${parts[2]}`)
-        : parts.length === 2 ? FOUNDRY_LANGUAGES.filter((language) => language.identifier === parts[1]) : [];
-  return candidates.map((language) => ({ value: parts.length === 2 && parts[1] !== '*' ? `languages:${language.identifier}` : `languages:${language.category}:${language.identifier}`, label: language.label }));
+  const languages = configuration.languages.filter((language) => language.selectable && language.label !== undefined);
+  const candidates = parts.length === 2 && parts[1] === '*' ? languages
+    : parts.length === 3 && parts[2] === '*' ? languages.filter((language) => language.category.toLocaleLowerCase() === parts[1])
+      : parts.length >= 3 ? languages.filter((language) => `${language.category}:${language.path.slice(1).join(':')}`.toLocaleLowerCase() === parts.slice(1).join(':'))
+        : parts.length === 2 ? languages.filter((language) => language.path.at(-1)?.toLocaleLowerCase() === parts[1]) : [];
+  return candidates.map((language) => ({ value: `languages:${language.category}:${language.path.slice(1).join(':')}`, label: localizedLanguageLabel(language) }));
 }
 
-export function canonicalizeLanguageSelector(selector: string): string | null {
+export function canonicalizeLanguageSelector(selector: string): string | null;
+export function canonicalizeLanguageSelector(selector: string, configuration: OfficialConfigurationContext): string | null;
+export function canonicalizeLanguageSelector(selector: string, configuration?: OfficialConfigurationContext): string | null {
+  if (configuration === undefined) return null;
   const parts = selector.toLowerCase().split(':');
   if (parts[0] !== 'languages' || parts.some((part) => part.length === 0 || part === '*')) return null;
-  const language = parts.length === 2
-    ? FOUNDRY_LANGUAGES.find((candidate) => candidate.identifier === parts[1])
-    : parts.length >= 3 && (parts[1] === 'standard' || parts[1] === 'exotic')
-      ? FOUNDRY_LANGUAGES.find((candidate) => candidate.category === parts[1] && candidate.identifier === parts.slice(2).join(':'))
-      : FOUNDRY_LANGUAGES.find((candidate) => candidate.identifier === parts.slice(1).join(':'));
-  return language === undefined ? null : `languages:${language.category}:${language.identifier}`;
+  const candidates = configuration.languages.filter((candidate) => candidate.selectable && candidate.label !== undefined);
+  const found = parts.length === 2
+    ? candidates.filter((candidate) => candidate.path.at(-1)?.toLocaleLowerCase() === parts[1])
+    : candidates.filter((candidate) => candidate.category.toLocaleLowerCase() === parts[1] && candidate.path.slice(1).join(':').toLocaleLowerCase() === parts.slice(2).join(':'));
+  if (found.length !== 1) return null;
+  const language = found[0]!;
+  return `languages:${language.category}:${language.path.slice(1).join(':')}`;
 }
 
-export function languageSelectorKey(selector: string): string {
-  const value = (canonicalizeLanguageSelector(selector) ?? selector).toLowerCase().split(':');
+export function languageSelectorKey(selector: string): string;
+export function languageSelectorKey(selector: string, configuration: OfficialConfigurationContext): string;
+export function languageSelectorKey(selector: string, configuration?: OfficialConfigurationContext): string {
+  if (configuration === undefined) return selector.toLowerCase().split(':').slice(selector.startsWith('languages:') ? (selector.split(':')[1] === 'standard' || selector.split(':')[1] === 'exotic' ? 2 : 1) : 0).join(':');
+  const value = (canonicalizeLanguageSelector(selector, configuration) ?? selector).toLowerCase().split(':');
   if (value[0] !== 'languages') return value.join(':');
   if (value[1] === 'standard' || value[1] === 'exotic') return value.slice(2).join(':');
   return value.slice(1).join(':');
 }
 
-export function languageSelectorLabel(selector: string): string | undefined {
-  const canonical = canonicalizeLanguageSelector(selector);
+export function languageSelectorLabel(selector: string): string | undefined;
+export function languageSelectorLabel(selector: string, configuration: OfficialConfigurationContext): string | undefined;
+export function languageSelectorLabel(selector: string, configuration?: OfficialConfigurationContext): string | undefined {
+  if (configuration === undefined) return undefined;
+  const canonical = canonicalizeLanguageSelector(selector, configuration);
   if (canonical === null) return undefined;
   const [, category, ...identifier] = canonical.split(':');
-  return FOUNDRY_LANGUAGES.find((language) => language.category === category && language.identifier === identifier.join(':'))?.label;
+  const language = configuration.languages.find((entry) => entry.category === category && entry.path.slice(1).join(':') === identifier.join(':'));
+  return language === undefined ? undefined : localizedLanguageLabel(language);
+}
+
+function localizedLanguageLabel(language: OfficialConfigurationContext['languages'][number]): string {
+  const parentLabel = language.path.length > 2 ? language.pathLabels.at(-2) : undefined;
+  return parentLabel === undefined ? language.label! : `${parentLabel} (${language.label})`;
 }
 
 function languageSummary(option: FoundryLanguageOption, ruleset: CharacterRuleset): FoundryItemSummary {
@@ -190,7 +183,7 @@ function languageSummary(option: FoundryLanguageOption, ruleset: CharacterRulese
   return { sourcePath: 'module/config.mjs', pack: 'dnd5e', type: 'language', id: option.value, identifier, name: option.label, ruleset, itemType: 'language', category, magic: false, equippable: false, properties: [] };
 }
 
-export function createFoundrySourceCatalog(adapter: FoundrySourceCatalogAdapter, sourceRoot: string): FoundrySourceCatalog {
+export function createFoundrySourceCatalog(adapter: FoundrySourceCatalogAdapter, sourceRoot: string, configuration?: OfficialConfigurationContext): FoundrySourceCatalog {
   const root = sourceRoot.replace(/\/$/, '');
   const recordsByPath = new Map<string, FoundrySourceRecord>();
   const recordsByUuid = new Map<string, FoundrySourceReference>();
@@ -383,7 +376,7 @@ export function createFoundrySourceCatalog(adapter: FoundrySourceCatalogAdapter,
     },
     async resolveSelector(selector, ruleset) {
       const normalized = selector.toLocaleLowerCase().replace(/^tools:/, 'tool:');
-      if (normalized.startsWith('languages:')) return languageSelectorOptions(normalized).map((option) => languageSummary(option, ruleset));
+      if (normalized.startsWith('languages:')) return (configuration === undefined ? [] : languageSelectorOptions(normalized, configuration)).map((option) => languageSummary(option, ruleset));
       const scope = normalized.startsWith('weapon:') ? ['weapons', 'weapon'] : normalized.startsWith('armor:') ? ['armor'] : normalized.startsWith('tool:') ? ['tools', 'tool'] : normalized.startsWith('focus:') ? ['spellcasting-focus', 'spellcasting-focuses'] : undefined;
       const packs = ruleset === '2014' ? ['items'] : ['equipment24'];
       for (const pack of packs) await indexItemPack(pack, ruleset, scope);
