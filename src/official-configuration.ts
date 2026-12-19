@@ -28,8 +28,19 @@ export function createOfficialConfigurationContext(metadata: OfficialMetadata, s
   const label = (key: string): string | undefined => {
     const flat = localization[key];
     if (typeof flat === 'string' && flat.length > 0) return flat;
+    const parts = key.split('.');
+    for (let prefixLength = parts.length - 1; prefixLength > 0; prefixLength--) {
+      const prefix = parts.slice(0, prefixLength).join('.');
+      if (!Object.prototype.hasOwnProperty.call(localization, prefix)) continue;
+      let value: unknown = localization[prefix];
+      for (const part of parts.slice(prefixLength)) {
+        if (!isRecord(value) || !Object.prototype.hasOwnProperty.call(value, part)) { value = undefined; break; }
+        value = value[part];
+      }
+      if (typeof value === 'string' && value.length > 0) return value;
+    }
     let value: unknown = localization;
-    for (const part of key.split('.')) {
+    for (const part of parts) {
       if (!isRecord(value) || !Object.prototype.hasOwnProperty.call(value, part)) return undefined;
       value = value[part];
     }

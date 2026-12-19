@@ -33,6 +33,15 @@ describe('official configuration context', () => {
     expect(() => createOfficialConfigurationContext(metadata({ packs: [{ name: 'bad', path: '../escape', type: 'Item' }] }), snapshot)).toThrow(/pack/i);
   });
 
+  it('resolves a dotted localization parent key with nested children', () => {
+    const context = createOfficialConfigurationContext(metadata({
+      languages: { standard: { label: 'DND5E.Standard', children: { common: 'DND5E.Language.Language.Common' } } },
+      localization: { DND5E: { SkillAcr: 'Acrobatics', Standard: 'Standard', Primordial: 'Primordial', Aquan: 'Aquan', Gold: 'Gold', Platinum: 'Platinum', Electrum: 'Electrum', Silver: 'Silver', Copper: 'Copper' }, 'DND5E.Language': { Language: { Common: 'Common' } } },
+    }), snapshot);
+    expect(context.languages[0]?.label).toBe('Common');
+    expect(context.label('DND5E.Language.Language.Common')).toBe('Common');
+  });
+
   it('requires matching snapshot provenance and exposes immutable values', () => {
     expect(() => createOfficialConfigurationContext(metadata(), { ...snapshot, commit: 'b'.repeat(40) })).toThrow(/provenance/i);
     const sourceMetadata = metadata();
