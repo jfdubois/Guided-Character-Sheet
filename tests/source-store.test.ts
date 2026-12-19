@@ -47,7 +47,7 @@ describe('source store', () => {
     adapter.files.set('Characters/Hero.md', 'character sentinel');
     const source: Record<string, string> = {
       'system.json': JSON.stringify({ id: 'dnd5e', version: '6.0.0', packs: [{ name: 'Races', path: 'packs/races', type: 'Item' }] }),
-      'module/config.mjs': 'DND5E.skills = { acr: { label: "Acrobatics" } }; DND5E.languages = { standard: { common: "Common" } }; DND5E.currencies = { gp: { label: "Gold" } }; DND5E.defaultCurrency = "gp";',
+      'module/config.mjs': 'DND5E.skills = { acr: { label: "Acrobatics", ability: "dex" } }; DND5E.languages = { standard: { label: "Standard", children: { common: "Common" } } }; DND5E.currencies = { gp: { label: "Gold", conversion: 1 } }; DND5E.defaultCurrency = "gp";',
       'lang/en.json': JSON.stringify({ DND5E: { SkillAcr: 'Acrobatics' } }),
       'LICENSE.txt': 'Synthetic license notice',
       'packs/_source/races/human.yml': 'synthetic pack',
@@ -63,7 +63,18 @@ describe('source store', () => {
       provenance: { commit: snapshot.commit, systemVersion: '6.0.0' },
     });
     await expect(store.readSnapshotState(request)).resolves.toMatchObject({ state: 'metadata-complete' });
+    const loaded = await store.readConfiguration(request);
+    expect(loaded.snapshot).toEqual(snapshot);
+    expect(loaded.configuration.snapshot).toEqual(snapshot);
     expect(adapter.files.get('Characters/Hero.md')).toBe('character sentinel');
+  });
+
+  it('refuses to create a configuration from a legacy pack-only manifest', async () => {
+    const adapter = memoryAdapter();
+    const store = new SourceStore(adapter, 'plugins/guided-character-sheet');
+    await store.download(request, [{ path: 'packs/_source/races/human.yml', sha: 'a'.repeat(40) }], snapshot,
+      async () => new TextEncoder().encode('legacy pack').buffer);
+    await expect(store.readConfiguration(request)).rejects.toThrow(/repair|metadata|required/i);
   });
 
   it('preserves a legacy pack-only snapshot and character files when metadata repair is interrupted', async () => {

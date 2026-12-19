@@ -4,6 +4,7 @@ import { compareSources, type ComparisonResult, type SourceManifestEntry } from 
 import type { FileSystemAdapter, ListedFiles } from 'obsidian';
 import { OFFICIAL_METADATA_PATHS } from './source-tree';
 import { parseOfficialMetadata, type OfficialMetadata } from './source-metadata';
+import { createOfficialConfigurationContext, type OfficialConfigurationContext } from './official-configuration';
 
 export interface SourceManifest {
   owner: string;
@@ -108,6 +109,16 @@ export class SourceStore {
     if (!(await this.adapter.exists(path))) throw new Error('Source snapshot is unavailable. Download the Foundry sources first.');
     const manifest = validateManifest(JSON.parse(await this.adapter.read(path)), request);
     return { state: manifest.metadata === undefined ? 'legacy-pack-only' : 'metadata-complete', snapshot: manifest.snapshot };
+  }
+
+  async readConfiguration(request: SourceTreeRequest): Promise<{ snapshot: SourceSnapshot; configuration: OfficialConfigurationContext }> {
+    validateSourceTreeRequest(request);
+    const path = `${this.pluginBase}/${manifestName}`;
+    if (!(await this.adapter.exists(path))) throw new Error('Source snapshot is unavailable. Download the Foundry sources first.');
+    const manifest = validateManifest(JSON.parse(await this.adapter.read(path)), request);
+    if (manifest.metadata === undefined) throw new Error('Foundry source metadata is required. Repair this source installation by downloading the sources again.');
+    const configuration = createOfficialConfigurationContext(manifest.metadata, manifest.snapshot);
+    return { snapshot: manifest.snapshot, configuration };
   }
 
   async download(request: SourceTreeRequest, entries: SourceTreeEntry[], snapshot: SourceSnapshot, fetchBytes: FetchSourceBytes, options: SourceDownloadOptions = {}): Promise<SourceManifest> {
