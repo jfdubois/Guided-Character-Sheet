@@ -647,7 +647,7 @@ export async function audit2024CharacterCreation(index: SourceIndex, backgroundA
         }),
       };
       const state = getBackgroundRenderState(stateDocument, summary);
-      const overview = state.kind === 'background-summary' ? getBackgroundOverview(state) : undefined;
+      const overview = state.kind === 'background-summary' ? getBackgroundOverview(state, AUDIT_CONFIGURATION) : undefined;
       findings.push(...auditProfileFixture({
         sourceName: source.name,
         sourcePath: source.sourcePath,

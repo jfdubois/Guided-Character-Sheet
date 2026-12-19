@@ -1969,7 +1969,7 @@ export class CharacterView extends ItemView {
     if (state.kind !== 'background-summary') return;
     root.createEl('h3', { text: state.name });
     root.createDiv({ text: 'Review what this choice provides before continuing.', cls: 'guided-character-sheet__hint' });
-    this.renderClassCallout(root, 'Overview', true, (content) => this.renderBackgroundOverview(content, getBackgroundOverview(state)));
+    this.renderClassCallout(root, 'Overview', true, (content) => this.renderBackgroundOverview(content, getBackgroundOverview(state, this.configuration)));
     const languageChoice = state.languageChoices.find((choice) => Number.isInteger(choice.count) && choice.count > 0);
     const features = getBackgroundFeatureCallouts(state);
     if (features.length > 0) {
