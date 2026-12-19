@@ -95,10 +95,12 @@ export interface ResolvedFoundryDependency {
 
 type SourceFamily = 'species' | 'class' | 'background';
 
-const SOURCE_FAMILIES: Record<SourceFamily, { prefix: (ruleset: CharacterRuleset) => string; pack: (ruleset: CharacterRuleset) => string; type: string }> = {
-  species: { prefix: (ruleset) => ruleset === '2014' ? 'packs/_source/races/' : 'packs/_source/origins24/species/', pack: (ruleset) => ruleset === '2014' ? 'dnd5e.races' : 'dnd5e.origins24', type: 'race' },
-  class: { prefix: (ruleset) => ruleset === '2014' ? 'packs/_source/classes/' : 'packs/_source/classes24/', pack: (ruleset) => ruleset === '2014' ? 'dnd5e.classes' : 'dnd5e.classes24', type: 'class' },
-  background: { prefix: (ruleset) => ruleset === '2014' ? 'packs/_source/backgrounds/' : 'packs/_source/origins24/backgrounds/', pack: (ruleset) => ruleset === '2014' ? 'dnd5e.backgrounds' : 'dnd5e.origins24', type: 'background' },
+// Foundry's pack declarations identify the pack; these subfolders are the
+// narrow compatibility map for the 2014/2024 content layouts inside each pack.
+const SOURCE_FAMILY_LAYOUTS: Record<SourceFamily, { pack: (ruleset: CharacterRuleset) => string; directory: (ruleset: CharacterRuleset) => string; type: string }> = {
+  species: { pack: (ruleset) => ruleset === '2014' ? 'races' : 'origins24', directory: (ruleset) => ruleset === '2014' ? '' : 'species/', type: 'race' },
+  class: { pack: (ruleset) => ruleset === '2014' ? 'classes' : 'classes24', directory: () => '', type: 'class' },
+  background: { pack: (ruleset) => ruleset === '2014' ? 'backgrounds' : 'origins24', directory: (ruleset) => ruleset === '2014' ? '' : 'backgrounds/', type: 'background' },
 };
 
 const SPELL_LIST_REGISTRY_PATHS: Record<CharacterRuleset, string> = {
@@ -143,9 +145,12 @@ export function canonicalizeLanguageSelector(selector: string, configuration?: O
   const parts = selector.toLowerCase().split(':');
   if (parts[0] !== 'languages' || parts.some((part) => part.length === 0 || part === '*')) return null;
   const candidates = configuration.languages.filter((candidate) => candidate.selectable && candidate.label !== undefined);
+  const categories = new Set(candidates.map((candidate) => candidate.category.toLocaleLowerCase()));
   const found = parts.length === 2
     ? candidates.filter((candidate) => candidate.path.at(-1)?.toLocaleLowerCase() === parts[1])
-    : candidates.filter((candidate) => candidate.category.toLocaleLowerCase() === parts[1] && candidate.path.slice(1).join(':').toLocaleLowerCase() === parts.slice(2).join(':'));
+    : categories.has(parts[1]!)
+      ? candidates.filter((candidate) => candidate.category.toLocaleLowerCase() === parts[1] && candidate.path.slice(1).join(':').toLocaleLowerCase() === parts.slice(2).join(':'))
+      : candidates.filter((candidate) => candidate.path.slice(1).join(':').toLocaleLowerCase() === parts.slice(1).join(':'));
   if (found.length !== 1) return null;
   const language = found[0]!;
   return `languages:${language.category}:${language.path.slice(1).join(':')}`;
@@ -230,8 +235,8 @@ export function createFoundrySourceCatalog(adapter: FoundrySourceCatalogAdapter,
     const cached = listed.get(key);
     if (cached) return cached;
     if (!(await adapter.exists(root))) throw new Error('Source files are not available. Download the Foundry sources first.');
-    const definition = SOURCE_FAMILIES[family];
-    const paths = (await adapter.list(root)).filter((path) => isFamilyPath(root, path, family, ruleset)).sort();
+    const definition = familyDefinition(family, ruleset, configuration);
+    const paths = (await adapter.list(root)).filter((path) => isFamilyPath(root, path, family, ruleset, configuration)).sort();
     const result: FoundrySourceRecord[] = [];
     for (const path of paths) {
       try { result.push(await readRecord(path, definition.type, ruleset)); } catch (error) {
@@ -271,7 +276,7 @@ export function createFoundrySourceCatalog(adapter: FoundrySourceCatalogAdapter,
     },
     async get(family, ruleset, sourcePath) {
       const record = recordsByPath.get(sourcePath);
-      if (record) return record.type === SOURCE_FAMILIES[family].type && isRulesetRecord(record.raw, ruleset) ? record : null;
+      if (record) return record.type === familyDefinition(family, ruleset, configuration).type && isRulesetRecord(record.raw, ruleset) ? record : null;
       await list(family, ruleset);
       return recordsByPath.get(sourcePath) ?? null;
     },
@@ -615,10 +620,19 @@ function itemSearchIdentity(item: FoundryItemSummary): string {
   return JSON.stringify([...identity, item.magic, item.magicalBonus ?? 0]);
 }
 
-function isFamilyPath(root: string, path: string, family: SourceFamily, ruleset: CharacterRuleset): boolean {
+function familyDefinition(family: SourceFamily, ruleset: CharacterRuleset, configuration?: OfficialConfigurationContext): { prefix: string; pack: string; type: string } {
+  const layout = SOURCE_FAMILY_LAYOUTS[family];
+  const packName = layout.pack(ruleset);
+  const declaredPack = configuration?.packs.find((pack) => pack.name === packName && pack.type === 'Item');
+  if (configuration !== undefined && declaredPack === undefined) throw new Error(`Official source metadata does not declare the ${packName} item pack required for ${family}.`);
+  const pathRoot = declaredPack?.path ?? `packs/${packName}`;
+  return { prefix: `packs/_source/${pathRoot.slice('packs/'.length)}/${layout.directory(ruleset)}`, pack: `dnd5e.${packName}`, type: layout.type };
+}
+
+function isFamilyPath(root: string, path: string, family: SourceFamily, ruleset: CharacterRuleset, configuration?: OfficialConfigurationContext): boolean {
   const relative = relativePath(root, path);
   if (!relative) return false;
-  const prefix = SOURCE_FAMILIES[family].prefix(ruleset);
+  const prefix = familyDefinition(family, ruleset, configuration).prefix;
   if (!relative.startsWith(prefix) || !relative.endsWith('.yml')) return false;
   const candidate = relative.slice(prefix.length);
   const parts = candidate.split('/');

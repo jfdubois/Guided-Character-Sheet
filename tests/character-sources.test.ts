@@ -11,6 +11,7 @@ import { createCharacterDocument, withOrigin, withClassProgression, withRuleset 
 import { getLevelOneClassProgression } from '../src/level-one-progression';
 import { projectClassLevelProgression } from '../src/class-level-progression';
 import { createPinnedFoundryAdapter, createPinnedSourceIndex, PINNED_FOUNDRY_ROOT } from './support/pinned-foundry-source';
+import { createOfficialConfigurationFixture } from './support/official-configuration';
 
 function memoryAdapter(files: Record<string, string>): SourceReaderAdapter {
   return {
@@ -110,7 +111,7 @@ describe('character source reader', () => {
   it('projects level-one species defenses and roll effects from the pinned 2024 records', async () => {
     const root = join(process.cwd(), 'external/foundryvtt/dnd5e');
     const adapter: SourceReaderAdapter = { async exists(path) { try { await fs.access(path); return true; } catch { return false; } }, async list(path) { const entries = await fs.readdir(path, { recursive: true, withFileTypes: true }); return entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath ?? entry.path, entry.name)); }, async read(path) { return fs.readFile(path, 'utf8'); } };
-    const index = createSourceIndex(adapter, root);
+    const index = createSourceIndex(adapter, root, { configuration: createOfficialConfigurationFixture(lookupSnapshot) });
 
     const gnome = await index.getSpeciesSummary('2024', 'packs/_source/origins24/species/gnome-rock.yml');
     const gnomishCunning = gnome.features?.find((feature) => feature.source.name === 'Gnomish Cunning');
@@ -997,9 +998,9 @@ _id: dwarf-id`,
       async list(path) { const entries = await fs.readdir(path, { recursive: true, withFileTypes: true }); return entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath ?? entry.path, entry.name)); },
       async read(path) { return fs.readFile(path, 'utf8'); },
     };
-    const index = createSourceIndex(adapter, root);
+    const index = createSourceIndex(adapter, root, { configuration: createOfficialConfigurationFixture(lookupSnapshot) });
     const summary = await index.getSpeciesSummary('2014', 'packs/_source/races/human/human.yml');
-    const configuration = buildSpeciesConfiguration(summary, lookupSnapshot);
+    const configuration = buildSpeciesConfiguration(summary, lookupSnapshot, 1, createOfficialConfigurationFixture(lookupSnapshot));
     const languageChoice = configuration.choices.find((choice) => choice.options.some((option) => option.value === 'languages:standard:common'));
     expect(languageChoice?.options).toEqual(expect.arrayContaining([
       expect.objectContaining({ value: 'languages:standard:common', label: 'Common' }),
