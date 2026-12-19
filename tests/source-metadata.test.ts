@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { parseConfigLiterals, parseOfficialMetadata } from '../src/source-metadata';
 
 const system = JSON.stringify({
@@ -46,6 +48,37 @@ describe('official source metadata', () => {
       currencies: { gp: { conversion: 1 } },
       defaultCurrency: 'gp',
     });
+  });
+
+  it('parses only literal Set constructors into a serializable unique ordered marker', () => {
+    const source = `DND5E.skills = { acr: { advantage: new Set(["slow", "fast", "slow"]) } }; DND5E.languages = {}; DND5E.currencies = {}; DND5E.defaultCurrency = "gp";`;
+    const result = parseConfigLiterals(source);
+    expect(result.skills.acr).toEqual({ advantage: { __foundryType: 'Set', values: ['slow', 'fast'] } });
+    expect(JSON.parse(JSON.stringify(result)).skills.acr).toEqual(result.skills.acr);
+  });
+
+  it.each([
+    ['DND5E.skills = { acr: new Map([]) };', 'unknown constructor'],
+    ['DND5E.skills = { acr: new Set("slow") };', 'non-array Set argument'],
+    ['DND5E.skills = { acr: new Set([makeValue()]) };', 'nested executable call'],
+    ['DND5E.skills = { acr: new Set([...["slow"]]) };', 'spread in Set argument'],
+    ['DND5E.skills = { acr: new Set([]).size };', 'trailing Set expression'],
+    ['DND5E.skills = { acr: new Set(); };', 'missing Set array'],
+    ['DND5E.skills = { acr: new Set(["slow"]);', 'unbalanced Set call'],
+  ])('rejects unsafe Set syntax (%s)', (assignment, _description) => {
+    const source = `${assignment} DND5E.languages = {}; DND5E.currencies = {}; DND5E.defaultCurrency = "gp";`;
+    expect(() => parseConfigLiterals(source)).toThrow(/config\.mjs.*offset/i);
+  });
+
+  it('parses all four allowlisted assignments from the pinned official config without executing it', () => {
+    const path = resolve(process.cwd(), 'external/foundryvtt/dnd5e/module/config.mjs');
+    const officialConfig = readFileSync(path, 'utf8');
+    const parsed = parseConfigLiterals(officialConfig);
+    expect(Object.keys(parsed.skills).length).toBeGreaterThan(0);
+    expect(Object.keys(parsed.languages).length).toBeGreaterThan(0);
+    expect(Object.keys(parsed.currencies).length).toBeGreaterThan(0);
+    expect(parsed.defaultCurrency).toBe('gp');
+    expect(parsed.skills.prc).toMatchObject({ pace: { advantage: { __foundryType: 'Set', values: ['slow'] } } });
   });
 
   it.each([

@@ -167,6 +167,22 @@ function tokenize(source: string): Token[] {
 function parseLiteral(tokens: Token[], start: number): { value: unknown; next: number } {
   const token = tokens[start];
   if (token === undefined) configError(tokens.at(-1)?.offset ?? 0, 'missing literal value');
+  if (token.kind === 'identifier' && token.value === 'new') {
+    const constructor = tokens[start + 1];
+    const openParen = tokens[start + 2];
+    if (constructor?.kind !== 'identifier' || constructor.value !== 'Set' || openParen?.value !== '(') {
+      configError(token.offset, 'only the literal new Set([...]) form is supported');
+    }
+    const array = parseLiteral(tokens, start + 3);
+    if (!Array.isArray(array.value) || tokens[array.next]?.value !== ')') {
+      configError(token.offset, 'new Set requires one literal array argument');
+    }
+    if (!array.value.every((member): member is string => typeof member === 'string')) {
+      configError(token.offset, 'new Set members must be string literals');
+    }
+    const values = array.value.filter((member, index, all) => all.indexOf(member) === index);
+    return { value: { __foundryType: 'Set', values }, next: array.next + 1 };
+  }
   if (token.kind === 'string') return { value: token.value, next: start + 1 };
   if (token.kind === 'number') {
     const value = Number(token.value);
