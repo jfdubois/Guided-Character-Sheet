@@ -93,6 +93,22 @@ describe('interpretPassiveEffects', () => {
     expect(invalid.diagnostics).toMatchObject([{ key: 'system.bonuses.rwak.attack' }]);
   });
 
+  it('normalizes old and canonical darkvision and ranged attack effect targets with original provenance', () => {
+    const ref = source('shimmed');
+    const make = (key: string, type: string, value: number) => ({ disabled: false, transfer: true, system: { changes: [{ key, type, value }] } });
+    const old = interpretPassiveEffects([{ source: ref, effects: [make('system.attributes.senses.darkvision', 'upgrade', 60), make('system.bonuses.rwak.attack', 'add', 2)] }], '2024', '6.0.6');
+    const canonical = interpretPassiveEffects([{ source: ref, effects: [make('system.attributes.senses.ranges.darkvision', 'upgrade', 60), make('system.rolls.attack.rwak.bonus', 'add', 2)] }], '2024', '6.0.6');
+    expect(old.contributions.map(({ target, operation, value }) => ({ target, operation, value }))).toEqual(canonical.contributions.map(({ target, operation, value }) => ({ target, operation, value })));
+    expect(old.contributions.map((entry) => entry.key)).toEqual(['system.attributes.senses.darkvision', 'system.bonuses.rwak.attack']);
+  });
+
+  it('keeps initiative advantage descriptive and rejects unsupported source versions', () => {
+    const ref = source('shimmed');
+    const input = [{ source: ref, effects: [{ disabled: false, transfer: true, system: { changes: [{ key: 'flags.dnd5e.initiativeAdv', type: 'override', value: false }] } }] }];
+    expect(interpretPassiveEffects(input, '2024', '6.0.6')).toMatchObject({ contributions: [], descriptiveKeys: ['flags.dnd5e.initiativeAdv'], diagnostics: [] });
+    expect(interpretPassiveEffects(input, '2024', '6.1.0')).toMatchObject({ contributions: [], diagnostics: [{ source: ref, key: 'flags.dnd5e.initiativeAdv', message: expect.stringContaining('6.1.0') }] });
+  });
+
   it('retains separately identified same-key additions from one source', () => {
     const result = interpretPassiveEffects([{ source: source('defense'), effects: [{ _id: 'effect-one', disabled: false, transfer: true, system: { changes: [
       { key: 'system.bonuses.rwak.attack', type: 'add', value: 1 },

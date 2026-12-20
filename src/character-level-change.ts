@@ -67,7 +67,7 @@ export function applyCharacterLevelDraft(saved: CharacterDocument, draft: Charac
 
   const featureDocument = { ...next, classProgressions: [progression] };
   const permanentBonus = getEligibleSpeciesFeatures(featureDocument, species).flatMap((feature) => feature.hitPointModifiers ?? []).reduce((total, modifier) => total + modifier.perLevel, 0)
-    + draconicSorceryHitPointsPerLevel(getEligibleClassFeatures(featureDocument, classSummary).map((feature) => ({ source: feature.source, effects: feature.activeEffects ?? [] })), next.ruleset ?? classSummary.ruleset);
+    + draconicSorceryHitPointsPerLevel(getEligibleClassFeatures(featureDocument, classSummary).map((feature) => ({ source: feature.source, effects: feature.activeEffects ?? [] })), next.ruleset ?? classSummary.ruleset, next.foundry.systemVersion);
   const maximum = calculateClassHitPoints(hpEntries, classSummary.source.sourcePath, classSummary.hitDie, targetLevel, abilityResults.con.modifier, permanentBonus);
   const derivedDocument = parseCharacterDocument({ ...featureDocument, classHitPoints: hpEntries });
   const sheet = projectCharacterSheet(derivedDocument, sources);

@@ -1426,7 +1426,7 @@ export class CharacterView extends ItemView {
       const classHitPoints: ClassHitPointEntry[] = this.document.classHitPoints ?? (progression.targetLevel === 1 ? [{ classSourcePath: classSummary.source.sourcePath, level: 1, value: 'max' }] : []);
       const hitPointErrors = validateClassHitPoints(classHitPoints, classSummary.source.sourcePath, classSummary.hitDie, progression.targetLevel);
       if (hitPointErrors.length > 0) { this.renderUnavailable(hitPointErrors[0]!); return; }
-      const draconicHpPerLevel = draconicSorceryHitPointsPerLevel(getEligibleClassFeatures(this.document, classSummary).map((feature) => ({ source: feature.source, effects: feature.activeEffects ?? [] })), ruleset);
+      const draconicHpPerLevel = draconicSorceryHitPointsPerLevel(getEligibleClassFeatures(this.document, classSummary).map((feature) => ({ source: feature.source, effects: feature.activeEffects ?? [] })), ruleset, this.document.foundry.systemVersion);
       const mutable = createFinalizedMutableCharacterState(inventory, {
         ruleset,
         classSourcePath: classSummary.source.sourcePath,

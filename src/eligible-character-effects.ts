@@ -48,7 +48,7 @@ export function collectEligibleCharacterEffects(document: CharacterDocument, sou
     }
   }
 
-  const interpreted = interpretPassiveEffects(effects, document.ruleset ?? sources.background?.ruleset ?? sources.class?.ruleset ?? '2024');
+  const interpreted = interpretPassiveEffects(effects, document.ruleset ?? sources.background?.ruleset ?? sources.class?.ruleset ?? '2024', document.foundry.systemVersion);
   return { contributions: interpreted.contributions, diagnostics: [...diagnostics, ...interpreted.diagnostics] };
 }
 

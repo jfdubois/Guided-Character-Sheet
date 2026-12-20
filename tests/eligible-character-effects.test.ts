@@ -8,7 +8,7 @@ const reference = (name: string, id = name.toLowerCase()): FoundrySourceReferenc
 const transferable = (key: string, type: string, value: unknown, id = key) => ({ _id: id, disabled: false, transfer: true, system: { changes: [{ _id: `${id}-change`, key, type, value }] } });
 const document: CharacterDocument = {
   format: 1, kind: 'guided-character', name: 'Test', ruleset: '2024', step: 'background',
-  foundry: { systemVersion: '6', sourceBranch: '6', sourceCommit: 'test' },
+  foundry: { systemVersion: '6.0.6', sourceBranch: '6', sourceCommit: 'test' },
   origin: { sourcePath: 'species.yml', identifier: 'human', id: 'human' },
   classProgressions: [{ class: { sourcePath: 'class.yml', identifier: 'cleric', id: 'cleric' }, targetLevel: 1, selections: [] }],
   background: { sourcePath: 'background.yml', identifier: 'criminal', id: 'criminal' },

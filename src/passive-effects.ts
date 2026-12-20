@@ -1,5 +1,6 @@
 import type { FoundrySourceReference } from './character-sources';
 import type { CharacterRuleset } from './character-model';
+import { normalizeSupportedEffectChange } from './foundry-effect-compatibility';
 
 export interface PassiveEffectInput { disabled?: unknown; transfer?: unknown; system?: unknown; }
 export interface PassiveEffectSource { source: FoundrySourceReference; effects: unknown[]; }
@@ -29,12 +30,12 @@ const directKeys = new Set([
   'flags.dnd5e.initiativeAlert',
   'system.attributes.hp.bonuses.level',
   'system.attributes.ac.calc',
-  'system.bonuses.rwak.attack',
+  'system.rolls.attack.rwak.bonus',
   'system.traits.armorProf.value',
   'system.traits.weaponProf.value',
   'system.scale.cleric.cantrips-known.value',
   'system.scale.druid.cantrips-known',
-  'system.attributes.senses.darkvision',
+  'system.attributes.senses.ranges.darkvision',
   'system.attributes.senses.truesight',
 ]);
 
@@ -44,16 +45,22 @@ const descriptiveKeys = new Set([
   'flags.dnd5e.powerfulBuild',
   'system.attributes.ac.bonus',
   'system.attributes.concentration.roll.mode',
+  'system.attributes.init.roll.mode',
 ]);
 
 export function classifyPassiveEffectKey(key: string): PassiveEffectKeyClass {
-  if (directKeys.has(key) || /^system\.skills\.(arc|rel|nat)\.bonuses\.check$/.test(key)) return 'direct';
+  if (directKeys.has(key) || /^system\.skills\.(arc|rel|nat)\.roll\.bonus$/.test(key)) return 'direct';
   if (descriptiveKeys.has(key) || /^system\.abilities\.(str|dex|con|int|wis|cha)\.save\.roll\.mode$/.test(key)) return 'descriptive';
   if (key.startsWith('system.') || key.startsWith('flags.dnd5e.')) return 'unsupported';
   return 'unclassified';
 }
 
-export function classifyPassiveEffectChange(source: FoundrySourceReference, ruleset: CharacterRuleset, key: string, operation: unknown, value: unknown): PassiveEffectKeyClass {
+export function classifyPassiveEffectChange(source: FoundrySourceReference, ruleset: CharacterRuleset, key: string, operation: unknown, value: unknown, systemVersion = '6.0.0'): PassiveEffectKeyClass {
+  const normalized = normalizeSupportedEffectChange({ key, type: operation, value }, systemVersion);
+  if (!normalized.supported) return 'unsupported';
+  key = normalized.normalized.key;
+  operation = normalized.normalized.type;
+  value = normalized.normalized.value;
   if (isDraconicSorceryHpChange(source, ruleset, key, operation, value)
     || isDraconicSorceryAcChange(source, ruleset, key, operation, value)
     || isDraconicBloodlineAcChange(source, ruleset, key, operation, value)
@@ -65,7 +72,7 @@ export function classifyPassiveEffectChange(source: FoundrySourceReference, rule
   return source.sourcePath.endsWith('/rogue/subclass-features/thief/second-story-work.yml') ? 'direct' : 'descriptive';
 }
 
-export function interpretPassiveEffects(sources: PassiveEffectSource[], ruleset: CharacterRuleset): PassiveEffectResult {
+export function interpretPassiveEffects(sources: PassiveEffectSource[], ruleset: CharacterRuleset, systemVersion = '6.0.0'): PassiveEffectResult {
   const contributions: PassiveEffectContribution[] = [];
   const diagnostics: PassiveEffectDiagnostic[] = [];
   const descriptive = new Set<string>();
@@ -84,9 +91,14 @@ export function interpretPassiveEffects(sources: PassiveEffectSource[], ruleset:
           diagnostic(source, undefined, `Malformed passive effect change from ${source.name}.`);
           continue;
         }
-        const key = rawChange.key;
-        const classification = classifyPassiveEffectChange(source, ruleset, key, rawChange.type, rawChange.value);
-        const phaseThree = phaseThreeContributions(source, ruleset, key, rawChange.type, rawChange.value);
+        const originalKey = rawChange.key;
+        const normalized = normalizeSupportedEffectChange(rawChange, systemVersion);
+        if (!normalized.supported) { diagnostic(source, originalKey, normalized.diagnostic); continue; }
+        const key = normalized.normalized.key;
+        const operation = normalized.normalized.type;
+        const value = normalized.normalized.value;
+        const classification = classifyPassiveEffectChange(source, ruleset, key, operation, value, systemVersion);
+        const phaseThree = phaseThreeContributions(source, ruleset, key, operation, value);
         if (phaseThree.length > 0) {
           const effectId = typeof rawEffect._id === 'string' ? rawEffect._id : `effect:${effectIndex}`;
           const changeId = typeof rawChange._id === 'string' ? rawChange._id : `change:${changeIndex}`;
@@ -94,11 +106,11 @@ export function interpretPassiveEffects(sources: PassiveEffectSource[], ruleset:
             const identity = `${source.sourcePath}\u0000${source.pack}\u0000${source.type}\u0000${source.id}\u0000${effectId}\u0000${changeId}\u0000${contribution.target}`;
             if (seen.has(identity)) continue;
             seen.add(identity);
-            contributions.push(contribution);
+            contributions.push({ ...contribution, key: originalKey });
           }
           continue;
         }
-        if (classification === 'descriptive') { descriptive.add(key); continue; }
+        if (classification === 'descriptive') { descriptive.add(originalKey); continue; }
         if (classification === 'direct' && key === 'system.attributes.movement.climb' && source.sourcePath.endsWith('/rogue/subclass-features/thief/second-story-work.yml')) {
           const effectId = typeof rawEffect._id === 'string' ? rawEffect._id : `effect:${effectIndex}`;
           const changeId = typeof rawChange._id === 'string' ? rawChange._id : `change:${changeIndex}`;
@@ -116,43 +128,43 @@ export function interpretPassiveEffects(sources: PassiveEffectSource[], ruleset:
         let contribution: PassiveEffectContribution | undefined;
         if (key === 'flags.dnd5e.initiativeAlert') {
           if (ruleset !== '2024') { diagnostic(source, key, `Unsupported ruleset for passive effect from ${source.name}: ${key}.`); continue; }
-          if (rawChange.type !== 'add' || rawChange.value !== true) { diagnostic(source, key, `Malformed direct passive effect from ${source.name}: ${key}.`); continue; }
+          if (operation !== 'add' || value !== true) { diagnostic(source, originalKey, `Malformed direct passive effect from ${source.name}: ${originalKey}.`); continue; }
           contribution = { source, key, target: 'initiative-proficiency', operation: 'set-tier', value: 'proficiency' };
         } else if (key === 'system.attributes.hp.bonuses.level') {
-          if (rawChange.type !== 'add' || typeof rawChange.value !== 'number' || !Number.isFinite(rawChange.value)) { diagnostic(source, key, `Malformed direct passive effect from ${source.name}: ${key}.`); continue; }
-          contribution = { source, key, target: 'hit-points-per-level', operation: 'add', value: rawChange.value };
-        } else if (isDraconicSorceryHpChange(source, ruleset, key, rawChange.type, rawChange.value)) {
+          if (operation !== 'add' || typeof value !== 'number' || !Number.isFinite(value)) { diagnostic(source, originalKey, `Malformed direct passive effect from ${source.name}: ${originalKey}.`); continue; }
+          contribution = { source, key: originalKey, target: 'hit-points-per-level', operation: 'add', value };
+        } else if (isDraconicSorceryHpChange(source, ruleset, key, operation, value)) {
           contribution = { source, key, target: 'hit-points-per-level', operation: 'add', value: 1 };
-        } else if (isDraconicSorceryAcChange(source, ruleset, key, rawChange.type, rawChange.value)) {
+        } else if (isDraconicSorceryAcChange(source, ruleset, key, operation, value)) {
           contribution = { source, key, target: 'armor-class-calculation', operation: 'set-calculation', value: 'unarmoredBard' };
-        } else if (isDraconicBloodlineAcChange(source, ruleset, key, rawChange.type, rawChange.value)) {
+        } else if (isDraconicBloodlineAcChange(source, ruleset, key, operation, value)) {
           contribution = { source, key, target: 'armor-class-calculation', operation: 'set-calculation', value: 'draconic' };
-        } else if (isFeralSensesBlindsightChange(source, ruleset, key, rawChange.type, rawChange.value)) {
+        } else if (isFeralSensesBlindsightChange(source, ruleset, key, operation, value)) {
           contribution = { source, key, target: 'sense-blindsight', operation: 'upgrade', value: 30 };
-        } else if (isNaturesWardImmunityChange(source, ruleset, key, rawChange.type, rawChange.value)) {
-          contribution = { source, key, target: 'condition-immunity', operation: 'add', value: rawChange.value as string };
+        } else if (isNaturesWardImmunityChange(source, ruleset, key, operation, value)) {
+          contribution = { source, key: originalKey, target: 'condition-immunity', operation: 'add', value: value as string };
         } else if (key === 'system.attributes.ac.calc') {
-          if (rawChange.type !== 'override' || (rawChange.value !== 'unarmoredBarb' && rawChange.value !== 'unarmoredMonk')) { diagnostic(source, key, `Unsupported AC calculation from ${source.name}: ${String(rawChange.value)}.`); continue; }
-          contribution = { source, key, target: 'armor-class-calculation', operation: 'set-calculation', value: rawChange.value };
-        } else if (key === 'system.bonuses.rwak.attack') {
-          const bonus = typeof rawChange.value === 'number' ? rawChange.value
-            : typeof rawChange.value === 'string' && /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(rawChange.value) ? Number(rawChange.value) : Number.NaN;
-          if (rawChange.type !== 'add' || !Number.isFinite(bonus)) { diagnostic(source, key, `Malformed direct passive effect from ${source.name}: ${key}.`); continue; }
-          contribution = { source, key, target: 'ranged-weapon-attack-bonus', operation: 'add', value: bonus };
+          if (operation !== 'override' || (value !== 'unarmoredBarb' && value !== 'unarmoredMonk')) { diagnostic(source, originalKey, `Unsupported AC calculation from ${source.name}: ${String(value)}.`); continue; }
+          contribution = { source, key: originalKey, target: 'armor-class-calculation', operation: 'set-calculation', value };
+        } else if (key === 'system.rolls.attack.rwak.bonus') {
+          const bonus = typeof value === 'number' ? value
+            : typeof value === 'string' && /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ? Number(value) : Number.NaN;
+          if (operation !== 'add' || !Number.isFinite(bonus)) { diagnostic(source, originalKey, `Malformed direct passive effect from ${source.name}: ${originalKey}.`); continue; }
+          contribution = { source, key: originalKey, target: 'ranged-weapon-attack-bonus', operation: 'add', value: bonus };
         } else if (key === 'system.traits.armorProf.value' || key === 'system.traits.weaponProf.value') {
           const values = key === 'system.traits.armorProf.value' ? ['med', 'hvy'] : ['mar'];
-          if (rawChange.type !== 'add' || typeof rawChange.value !== 'string' || !values.includes(rawChange.value)) { diagnostic(source, key, `Malformed direct passive effect from ${source.name}: ${key}.`); continue; }
-          contribution = { source, key, target: key === 'system.traits.armorProf.value' ? 'armor-proficiency' : 'weapon-proficiency', operation: 'add', value: rawChange.value };
+          if (operation !== 'add' || typeof value !== 'string' || !values.includes(value)) { diagnostic(source, originalKey, `Malformed direct passive effect from ${source.name}: ${originalKey}.`); continue; }
+          contribution = { source, key: originalKey, target: key === 'system.traits.armorProf.value' ? 'armor-proficiency' : 'weapon-proficiency', operation: 'add', value };
         } else if (key === 'system.scale.cleric.cantrips-known.value' || key === 'system.scale.druid.cantrips-known') {
-          if (rawChange.type !== 'add' || rawChange.value !== 1) { diagnostic(source, key, `Malformed direct passive effect from ${source.name}: ${key}.`); continue; }
-          contribution = { source, key, target: 'cantrip-capacity', operation: 'add', value: 1 };
-        } else if (/^system\.skills\.(arc|rel|nat)\.bonuses\.check$/.test(key)) {
-          const match = /^system\.skills\.(arc|rel|nat)\.bonuses\.check$/.exec(key)!;
-          if (rawChange.type !== 'add' || rawChange.value !== '(max(1,@abilities.wis.mod))') { diagnostic(source, key, `Unsupported skill bonus formula from ${source.name}: ${String(rawChange.value)}.`); continue; }
-          contribution = { source, key, target: 'skill-check-bonus', operation: 'add-minimum-ability-modifier', value: { skill: match[1] as 'arc' | 'rel' | 'nat', ability: 'wis', minimum: 1 } };
-        } else if (key === 'system.attributes.senses.darkvision' || key === 'system.attributes.senses.truesight') {
-          if (rawChange.type !== 'upgrade' || typeof rawChange.value !== 'number' || !Number.isFinite(rawChange.value) || rawChange.value <= 0) { diagnostic(source, key, `Malformed direct passive effect from ${source.name}: ${key}.`); continue; }
-          contribution = { source, key, target: key === 'system.attributes.senses.darkvision' ? 'sense-darkvision' : 'sense-truesight', operation: 'upgrade', value: rawChange.value };
+          if (operation !== 'add' || value !== 1) { diagnostic(source, originalKey, `Malformed direct passive effect from ${source.name}: ${originalKey}.`); continue; }
+          contribution = { source, key: originalKey, target: 'cantrip-capacity', operation: 'add', value: 1 };
+        } else if (/^system\.skills\.(arc|rel|nat)\.roll\.bonus$/.test(key)) {
+          const match = /^system\.skills\.(arc|rel|nat)\.roll\.bonus$/.exec(key)!;
+          if (operation !== 'add' || value !== '(max(1,@abilities.wis.mod))') { diagnostic(source, originalKey, `Unsupported skill bonus formula from ${source.name}: ${String(value)}.`); continue; }
+          contribution = { source, key: originalKey, target: 'skill-check-bonus', operation: 'add-minimum-ability-modifier', value: { skill: match[1] as 'arc' | 'rel' | 'nat', ability: 'wis', minimum: 1 } };
+        } else if (key === 'system.attributes.senses.ranges.darkvision' || key === 'system.attributes.senses.truesight') {
+          if (operation !== 'upgrade' || typeof value !== 'number' || !Number.isFinite(value) || value <= 0) { diagnostic(source, originalKey, `Malformed direct passive effect from ${source.name}: ${originalKey}.`); continue; }
+          contribution = { source, key: originalKey, target: key.endsWith('.darkvision') ? 'sense-darkvision' : 'sense-truesight', operation: 'upgrade', value };
         }
         if (contribution === undefined) continue;
         const effectId = typeof rawEffect._id === 'string' ? rawEffect._id : `effect:${effectIndex}`;
@@ -164,7 +176,7 @@ export function interpretPassiveEffects(sources: PassiveEffectSource[], ruleset:
           if (initiativeProficiencyAdded) continue;
           initiativeProficiencyAdded = true;
         }
-        contributions.push(contribution);
+        contributions.push({ ...contribution, key: originalKey });
       }
     }
   }
@@ -172,9 +184,9 @@ export function interpretPassiveEffects(sources: PassiveEffectSource[], ruleset:
 }
 
 /** Returns the source-backed Draconic Resilience HP-per-Sorcerer-level modifier from already eligible class features. */
-export function draconicSorceryHitPointsPerLevel(sources: PassiveEffectSource[], ruleset: CharacterRuleset): number {
+export function draconicSorceryHitPointsPerLevel(sources: PassiveEffectSource[], ruleset: CharacterRuleset, systemVersion = '6.0.0'): number {
   let total = 0;
-  for (const effect of interpretPassiveEffects(sources, ruleset).contributions) {
+  for (const effect of interpretPassiveEffects(sources, ruleset, systemVersion).contributions) {
     if (effect.target === 'hit-points-per-level' && effect.source.sourcePath === 'packs/_source/classes24/sorcerer/subclass-features/draconic-sorcery/draconic-resilience.yml') total += effect.value;
   }
   return total;
