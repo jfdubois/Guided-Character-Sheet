@@ -93,6 +93,26 @@ describe('interpretPassiveEffects', () => {
     expect(invalid.diagnostics).toMatchObject([{ key: 'system.bonuses.rwak.attack' }]);
   });
 
+  it('uses the same arithmetic semantics after 6.0.0 and 6.0.6 key mapping', () => {
+    const ref = source('archery');
+    const project = (key: string, value: string, version: string) => interpretPassiveEffects([
+      { source: ref, effects: [{ disabled: false, transfer: true, system: { changes: [{ key, type: 'add', value }] } }] },
+    ], '2024', version);
+    for (const version of ['6.0.0', '6.0.6']) {
+      for (const value of ['+2', '(1+1)']) {
+        const old = project('system.bonuses.rwak.attack', value, version);
+        const canonical = project('system.rolls.attack.rwak.bonus', value, version);
+        expect(old.contributions.map(({ target, operation, value }) => ({ target, operation, value }))).toEqual(canonical.contributions.map(({ target, operation, value }) => ({ target, operation, value })));
+        expect(old.contributions).toMatchObject([{ key: 'system.bonuses.rwak.attack', target: 'ranged-weapon-attack-bonus', value: 2 }]);
+      }
+      for (const value of ['1d4', '@foo', '1/0']) {
+        const result = project('system.bonuses.rwak.attack', value, version);
+        expect(result.contributions).toEqual([]);
+        expect(result.diagnostics).toMatchObject([{ source: ref, key: 'system.bonuses.rwak.attack' }]);
+      }
+    }
+  });
+
   it('normalizes old and canonical darkvision and ranged attack effect targets with original provenance', () => {
     const ref = source('shimmed');
     const make = (key: string, type: string, value: number) => ({ disabled: false, transfer: true, system: { changes: [{ key, type, value }] } });
@@ -149,6 +169,17 @@ describe('interpretPassiveEffects', () => {
       { target: 'skill-check-bonus', operation: 'add-minimum-ability-modifier', value: { skill: 'nat', ability: 'wis', minimum: 1 } },
     ]);
     expect(result.diagnostics).toEqual([]);
+  });
+
+  it('recognizes only the structural Wisdom minimum regardless of argument order or parentheses', () => {
+    const ref = source('primal-order');
+    const project = (value: string) => interpretPassiveEffects([{ source: ref, effects: [{ disabled: false, transfer: true, system: { changes: [{ key: 'system.skills.arc.bonuses.check', type: 'add', value }] } }] }], '2024', '6.0.6');
+    const expected = project('max(1,@abilities.wis.mod)').contributions;
+    expect(project('max((@abilities.wis.mod),1)').contributions).toEqual(expected);
+    expect(expected).toMatchObject([{ target: 'skill-check-bonus', operation: 'add-minimum-ability-modifier' }]);
+    for (const value of ['max(2,@abilities.wis.mod)', 'max(1,@abilities.int.mod)', 'max(1,@foo)', '1d4']) {
+      expect(project(value)).toMatchObject({ contributions: [], diagnostics: [{ source: ref, key: 'system.skills.arc.bonuses.check' }] });
+    }
   });
 
   it('rejects formula variants and preserves supported sense upgrades as typed contributions', () => {

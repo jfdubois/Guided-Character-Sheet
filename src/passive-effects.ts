@@ -1,6 +1,7 @@
 import type { FoundrySourceReference } from './character-sources';
 import type { CharacterRuleset } from './character-model';
 import { normalizeSupportedEffectChange } from './foundry-effect-compatibility';
+import { evaluateDeterministicFormula, parseDeterministicFormula } from './foundry-deterministic-formula';
 
 export interface PassiveEffectInput { disabled?: unknown; transfer?: unknown; system?: unknown; }
 export interface PassiveEffectSource { source: FoundrySourceReference; effects: unknown[]; }
@@ -148,8 +149,8 @@ export function interpretPassiveEffects(sources: PassiveEffectSource[], ruleset:
           contribution = { source, key: originalKey, target: 'armor-class-calculation', operation: 'set-calculation', value };
         } else if (key === 'system.rolls.attack.rwak.bonus') {
           const bonus = typeof value === 'number' ? value
-            : typeof value === 'string' && /^\+?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ? Number(value) : Number.NaN;
-          if (operation !== 'add' || !Number.isFinite(bonus)) { diagnostic(source, originalKey, `Malformed direct passive effect from ${source.name}: ${originalKey}.`); continue; }
+            : typeof value === 'string' ? evaluateDeterministicFormula(value).value : undefined;
+          if (operation !== 'add' || typeof bonus !== 'number' || !Number.isFinite(bonus)) { diagnostic(source, originalKey, `Malformed direct passive effect from ${source.name}: ${originalKey}.`); continue; }
           contribution = { source, key: originalKey, target: 'ranged-weapon-attack-bonus', operation: 'add', value: bonus };
         } else if (key === 'system.traits.armorProf.value' || key === 'system.traits.weaponProf.value') {
           const values = key === 'system.traits.armorProf.value' ? ['med', 'hvy'] : ['mar'];
@@ -160,7 +161,7 @@ export function interpretPassiveEffects(sources: PassiveEffectSource[], ruleset:
           contribution = { source, key: originalKey, target: 'cantrip-capacity', operation: 'add', value: 1 };
         } else if (/^system\.skills\.(arc|rel|nat)\.roll\.bonus$/.test(key)) {
           const match = /^system\.skills\.(arc|rel|nat)\.roll\.bonus$/.exec(key)!;
-          if (operation !== 'add' || value !== '(max(1,@abilities.wis.mod))') { diagnostic(source, originalKey, `Unsupported skill bonus formula from ${source.name}: ${String(value)}.`); continue; }
+          if (operation !== 'add' || typeof value !== 'string' || !isMinimumWisdomModifierFormula(value)) { diagnostic(source, originalKey, `Unsupported skill bonus formula from ${source.name}: ${String(value)}.`); continue; }
           contribution = { source, key: originalKey, target: 'skill-check-bonus', operation: 'add-minimum-ability-modifier', value: { skill: match[1] as 'arc' | 'rel' | 'nat', ability: 'wis', minimum: 1 } };
         } else if (key === 'system.attributes.senses.ranges.darkvision' || key === 'system.attributes.senses.truesight') {
           if (operation !== 'upgrade' || typeof value !== 'number' || !Number.isFinite(value) || value <= 0) { diagnostic(source, originalKey, `Malformed direct passive effect from ${source.name}: ${originalKey}.`); continue; }
@@ -220,6 +221,14 @@ function isNaturesWardImmunityChange(source: FoundrySourceReference, ruleset: Ch
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
+
+function isMinimumWisdomModifierFormula(formula: string): boolean {
+  const parsed = parseDeterministicFormula(formula).value;
+  if (parsed?.kind !== 'call' || parsed.name !== 'max' || parsed.args.length !== 2) return false;
+  const minimum = (node: typeof parsed.args[number]): boolean => node.kind === 'number' && node.value === 1;
+  const wisdom = (node: typeof parsed.args[number]): boolean => node.kind === 'reference' && node.path === 'abilities.wis.mod';
+  return minimum(parsed.args[0]!) && wisdom(parsed.args[1]!) || wisdom(parsed.args[0]!) && minimum(parsed.args[1]!);
+}
 
 function phaseThreeContributions(source: FoundrySourceReference, ruleset: CharacterRuleset, key: string, operation: unknown, value: unknown): PassiveEffectContribution[] {
   if (isDiamondSoulChange(source, ruleset, key, operation, value)) {
