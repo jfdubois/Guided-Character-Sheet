@@ -47,6 +47,7 @@ export interface ClassSourceSummary {
   features?: ClassFeatureSummary[];
   scales?: ClassScaleValueSummary[];
   advancements: ClassAdvancementSummary[];
+  diagnostics?: string[];
   startingEquipment?: EquipmentPackageSummary;
 }
 
@@ -600,14 +601,6 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
         const advancementLevel = sourceAdvancementLevel(entry, configuration, 0);
         advancements.push({ id: entry._id, type: decoded.supported ? decoded.type : 'Unsupported', level: advancementLevel, title: typeof entry.title === 'string' ? entry.title : entry.type, hint: typeof entry.hint === 'string' ? entry.hint : '', ...(entry.classRestriction === undefined ? {} : { classRestriction: entry.classRestriction }), dependencies: decoded.supported ? dependencies : [{ uuid: entry._id, source: null, reason: decoded.diagnostic }], ...(spellMetadata?.valid === true ? { spellLevel: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists, abilityOptions: spellMetadata.abilityOptions } : {}), raw: entry });
         for (const dependency of dependencies) {
-          const feature = dependency.source === null ? undefined : catalog.getRaw(dependency.source.sourcePath);
-          const cantrip = feature === undefined ? undefined : grantedCantripMetadata(feature);
-          const featureSource = dependency.source;
-          if (cantrip !== undefined && featureSource !== null) {
-            const cantripDependencies = (await catalog.searchSpells({ ruleset, level: 0, spellLists: [cantrip.spellList] })).map((spell) => ({ uuid: `Compendium.${spell.pack}.Item.${spell.id}`, source: spell, ...(spell.description === undefined ? {} : { description: spell.description }) }));
-            const cantripId = `${entry._id}:${featureSource.id}:cantrip`;
-            advancements.push({ id: cantripId, type: 'ItemChoice', level: advancementLevel, title: featureSource.name, hint: cantrip.hint, dependencies: cantripDependencies, spellLevel: 0, spellLists: [cantrip.spellList], abilityOptions: [], requiresChoice: { key: `class:${entry._id}`, value: dependency.uuid }, raw: { _id: cantripId, type: 'ItemChoice', title: featureSource.name, hint: cantrip.hint, configuration: { type: 'spell', choices: 1, pool: [], restriction: { type: 'class', list: [`class:${cantrip.spellList}`] } } } });
-          }
           const nested = dependency.source === null ? undefined : sourceRecords.get(dependency.source.sourcePath) ?? catalog.getRaw(dependency.source.sourcePath);
           const nestedSystem = nested && isRecord(nested.system) ? nested.system : undefined;
           const nestedAdvancement = nestedSystem?.advancement;
@@ -631,7 +624,23 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
       const spellOptions = ruleset === '2024' && spellcasting !== undefined && spellLists.length > 0
         ? (await catalog.listSpells(ruleset)).filter((spell) => spell.level >= 0 && spell.level <= 9 && spell.spellLists.some((list) => spellLists.some((allowed) => allowed.toLocaleLowerCase() === list.toLocaleLowerCase())))
         : [];
-      return { source: reference, ruleset, ...(isRecord(system.description) && typeof system.description.value === 'string' ? { description: toPlainText(system.description.value), overviewHtml: system.description.value } : {}), hitDie, ...(isRecord(system.primaryAbility) ? { primaryAbility: system.primaryAbility } : {}), ...(spellcasting === undefined ? {} : { spellcasting }), ...(spellOptions.length > 0 ? { spellOptions } : {}), proficiencies: extractClassProficiencies(primaryLevelOneAdvancements), features: extractClassFeatures(primaryClassAdvancements, sourceRecords), scales: extractClassScales(primaryClassAdvancements), advancements, ...(startingEquipment === undefined ? {} : { startingEquipment }) };
+      const features = extractClassFeatures(primaryClassAdvancements, sourceRecords);
+      const classDependencyPaths = new Set(advancements.flatMap((advancement) => advancement.dependencies.flatMap((dependency) => dependency.source ? [dependency.source.sourcePath] : [])));
+      const diagnostics = [...sourceRecords.entries()].flatMap(([featurePath, record]) => {
+        if (!classDependencyPaths.has(featurePath)) return [];
+        const featureSystem = record && isRecord(record.system) ? record.system : undefined;
+        const featureIdentifier = typeof featureSystem?.identifier === 'string' ? featureSystem.identifier : undefined;
+        const hasStructuredAdvancement = featureSystem?.advancement !== undefined;
+        const grantsCantripCapacity = (Array.isArray(record.effects) ? record.effects.filter(isRecord) : []).some((effect) => {
+          const effectSystem = isRecord(effect.system) ? effect.system : undefined;
+          const changes = Array.isArray(effectSystem?.changes) ? effectSystem.changes : [];
+          return changes.some((change) => isRecord(change) && change.key === 'system.scale.druid.cantrips-known');
+        }) ?? false;
+        return featureIdentifier === 'primal-order-magician' && !hasStructuredAdvancement && grantsCantripCapacity
+          ? [`Unsupported choice at ${featurePath}: the extra cantrip is described in prose but has no structured Foundry advancement.`]
+          : [];
+      });
+      return { source: reference, ruleset, ...(isRecord(system.description) && typeof system.description.value === 'string' ? { description: toPlainText(system.description.value), overviewHtml: system.description.value } : {}), hitDie, ...(isRecord(system.primaryAbility) ? { primaryAbility: system.primaryAbility } : {}), ...(spellcasting === undefined ? {} : { spellcasting }), ...(spellOptions.length > 0 ? { spellOptions } : {}), proficiencies: extractClassProficiencies(primaryLevelOneAdvancements), features, scales: extractClassScales(primaryClassAdvancements), advancements, ...(diagnostics.length === 0 ? {} : { diagnostics }), ...(startingEquipment === undefined ? {} : { startingEquipment }) };
     },
     async getBackgroundSummary(ruleset, sourcePath): Promise<BackgroundSourceSummary> {
       await readBackgrounds(ruleset);
@@ -926,16 +935,6 @@ function extractSpeciesEffectProjections(raw: Record<string, unknown>, system: R
     savingThrowNotes.push({ text: 'Advantage on saving throws to avoid or end the Poisoned condition.', source });
   }
   return { rollAnnotations, savingThrowNotes, hitPointModifiers, diagnostics: [...new Set(diagnostics)] };
-}
-
-function grantedCantripMetadata(raw: Record<string, unknown>): { spellList: string; hint: string } | undefined {
-  const system = isRecord(raw.system) ? raw.system : undefined;
-  const description = system && isRecord(system.description) && typeof system.description.value === 'string' ? system.description.value : undefined;
-  if (description === undefined || !/@UUID\[[^\]]+#cantrip\]/i.test(description)) return undefined;
-  const match = description.match(/\{([A-Za-z]+)\s+spell list\}/i);
-  if (match === null || match[1] === undefined) return undefined;
-  const spellList = match[1].toLocaleLowerCase();
-  return { spellList, hint: `Choose one cantrip from the ${match[1]} spell list.` };
 }
 
 function extractClassProficiencies(advancements: ClassAdvancementSummary[]): ClassProficiencies {

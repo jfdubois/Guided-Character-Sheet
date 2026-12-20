@@ -129,7 +129,11 @@ export function restoreClassConfiguration(selection: ClassProgressionSelection, 
   }
   const restored = { ...source.configuration, class: { ...selection.class }, targetLevel: selection.targetLevel, selections, choices: selections.filter(isInteractive) };
   const activeAdvancementIds = new Set(source.configuration.selections.map((entry) => entry.advancementId));
-  return { ...restored, choices: selections.filter((entry) => isInteractive(entry) && activeAdvancementIds.has(entry.advancementId) && isClassSelectionAvailable(entry, selections)), diagnostics: validateClassConfiguration(restored, source) };
+  const diagnostics = validateClassConfiguration(restored, source);
+  if ((source.summary.diagnostics ?? []).some((diagnostic) => diagnostic.includes('extra cantrip') && diagnostic.includes('no structured Foundry advancement'))) {
+    for (const persisted of selections) if (!generated.has(persisted.advancementId) && /cantrip/i.test(persisted.advancementId)) diagnostics.push(`Unsupported legacy class choice retained for inspection: ${persisted.advancementId}`);
+  }
+  return { ...restored, choices: selections.filter((entry) => isInteractive(entry) && activeAdvancementIds.has(entry.advancementId) && isClassSelectionAvailable(entry, selections)), diagnostics: [...new Set(diagnostics)] };
 }
 export function toClassProgressionSelection(configuration: ClassConfiguration): ClassProgressionSelection {
   const subclass = configuration.selections.find((e): e is Extract<ClassAdvancementSelection, { kind: 'subclass' }> => e.kind === 'subclass' && e.selected !== undefined)?.selected;

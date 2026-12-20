@@ -1142,7 +1142,7 @@ _id: dwarf-id`,
     expect(setClassSelection(configuration, { ...choice, selected: [higherLevel.source] }).choices.find((entry) => entry.advancementId === choice.advancementId)).toMatchObject({ selected: [{ name: 'Fireball' }] });
   });
 
-  it('projects the pinned 2024 Druid Magician cantrip choice after Primal Order', async () => {
+  it('does not infer a pinned 2024 Druid Magician cantrip choice from prose', async () => {
     const root = join(process.cwd(), 'external/foundryvtt/dnd5e');
     const adapter: SourceReaderAdapter = {
       async exists(path) { try { await fs.access(path); return true; } catch { return false; } },
@@ -1152,8 +1152,10 @@ _id: dwarf-id`,
     const index = createSourceIndex(adapter, root);
     const summary = await index.getClassSummary('2024', 'packs/_source/classes24/druid/druid.yml');
     const magician = summary.advancements.find((entry) => entry.title === 'Primal Order: Magician');
-    expect(magician).toMatchObject({ type: 'ItemChoice', spellLevel: 0, spellLists: ['druid'] });
-    expect(magician?.requiresChoice).toEqual({ key: 'class:NpBpNlHOO43gMD0U', value: 'Compendium.dnd5e.classes24.Item.phbPrimalOrderMa' });
+    expect(magician).toBeUndefined();
+    const sourceFeature = summary.advancements.flatMap((entry) => entry.dependencies).find((dependency) => dependency.source?.id === 'phbPrimalOrderMa');
+    expect(sourceFeature?.description).toContain('one extra cantrip');
+    expect(summary.diagnostics).toEqual(expect.arrayContaining([expect.stringContaining('primal-order-magician.yml'), expect.stringContaining('no structured Foundry advancement')]));
   });
 
   it('projects nested feature spell choices for the pinned 2024 Paladin and Ranger classes', async () => {

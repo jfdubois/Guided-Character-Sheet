@@ -97,6 +97,19 @@ describe('class configuration', () => {
     expect(restored.diagnostics).toEqual(expect.arrayContaining([expect.stringContaining('Unknown class advancement')]));
   });
 
+  it('preserves a legacy Magician selection and diagnoses its missing source advancement', () => {
+    const classSummary = { ...summary([]), source: { ...summary([]).source, identifier: 'druid', sourcePath: 'packs/_source/classes24/druid/druid.yml' }, diagnostics: ['Unsupported choice at synthetic/primal-order-magician.yml: the extra cantrip is described in prose but has no structured Foundry advancement.'] };
+    const configuration = buildClassConfiguration(classSummary, snapshot, 1);
+    const oldSelection: ClassAdvancementSelection = {
+      advancementId: 'magician-cantrip', kind: 'spell', selectionRole: 'cantrips-known',
+      selected: [{ ...ref('guidance', 'spells24', 'Guidance'), type: 'spell' }],
+      count: 1, level: 0, spellLists: ['druid'],
+    };
+    const restored = restoreClassConfiguration({ ...toClassProgressionSelection(configuration), selections: [oldSelection] }, { summary: classSummary, configuration, class: configuration.class });
+    expect(restored.selections).toContainEqual(oldSelection);
+    expect(restored.diagnostics).toEqual(expect.arrayContaining([expect.stringContaining('Unsupported legacy class choice retained for inspection: magician-cantrip')]));
+  });
+
   it('rejects same-class derived choices with forged metadata during set and restore', () => {
     const bardSpell = { ...ref('charm', 'spells', 'Charm Person'), type: 'spell' as const, level: 1, spellLists: ['bard'] };
     const source = { ...summary([]), source: { ...summary([]).source, sourcePath: 'packs/_source/classes24/bard/bard.yml', identifier: 'bard' }, spellcasting: { ability: 'cha', learnedSpells: 4, spellLists: ['bard'] }, spellOptions: [bardSpell] };

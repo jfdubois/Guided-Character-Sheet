@@ -11,9 +11,15 @@ describe('Foundry advancement reader', () => {
     expect(readFoundryAdvancementChoices(current)).toMatchObject({ supported: true, groups: [{ level: 1, count: 2, pool: ['spell-a'] }] });
   });
 
-  it('rejects unsupported choice replacement with source provenance', () => {
+  it('preserves the source replacement flag while projecting choice counts', () => {
     const read = readFoundryAdvancement({ _id: 'choice', type: 'ItemChoice', configuration: { choices: { 1: { count: 1, replacement: true } }, pool: [] } }, provenance);
-    expect(readFoundryAdvancementChoices(read)).toMatchObject({ supported: false, diagnostic: expect.stringContaining('unsupported replacement') });
+    expect(readFoundryAdvancementChoices(read)).toMatchObject({ supported: true, groups: [{ level: 1, count: 1, replacement: true }] });
+  });
+
+  it('normalizes official null choice counts to zero without rejecting the source record', () => {
+    const read = readFoundryAdvancement({ _id: 'scheduled-choice', type: 'ItemChoice', configuration: { choices: { 1: { count: 1, replacement: true }, 2: { count: null, replacement: true } }, pool: ['spell-a'] } }, provenance);
+    expect(read).toMatchObject({ supported: true, configuration: { choices: { 2: { count: 0, replacement: true } } } });
+    expect(readFoundryAdvancementChoices(read)).toMatchObject({ supported: true, groups: [{ level: 1, count: 1, replacement: true }, { level: 2, count: 0, replacement: true }] });
   });
 
   it('rejects missing counts and distinguishes missing grants from an empty grant list', () => {

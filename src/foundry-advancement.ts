@@ -40,7 +40,7 @@ export function readFoundryAdvancement(raw: unknown, provenance: FoundryAdvancem
   if (raw.type === 'ItemChoice') {
     if (configuration.choices !== undefined && !(isRecord(configuration.choices) || (typeof configuration.choices === 'number' && Number.isInteger(configuration.choices) && configuration.choices >= 0))) return fail('has malformed ItemChoice choices', raw);
     if (isRecord(configuration.choices)) for (const [level, choice] of Object.entries(configuration.choices)) {
-      if (!/^\d+$/.test(level) || !(typeof choice === 'number' || isRecord(choice)) || (typeof choice === 'number' ? !Number.isInteger(choice) || choice < 0 : typeof choice.count !== 'number' || !Number.isInteger(choice.count) || choice.count < 0 || (choice.replacement !== undefined && typeof choice.replacement !== 'boolean'))) return fail('has malformed ItemChoice choice schedule', raw);
+      if (!/^\d+$/.test(level) || !(choice === null || typeof choice === 'number' || isRecord(choice)) || (typeof choice === 'number' ? !Number.isInteger(choice) || choice < 0 : choice !== null && (choice.count !== null && (typeof choice.count !== 'number' || !Number.isInteger(choice.count) || choice.count < 0) || (choice.replacement !== undefined && typeof choice.replacement !== 'boolean')))) return fail('has malformed ItemChoice choice schedule', raw);
     }
     if (configuration.pool !== undefined && (!Array.isArray(configuration.pool) || configuration.pool.some((item) => !validUuid(typeof item === 'string' ? item : isRecord(item) ? item.uuid : undefined)))) return fail('has malformed ItemChoice pool UUID', raw);
   }
@@ -60,7 +60,7 @@ export function readFoundryAdvancement(raw: unknown, provenance: FoundryAdvancem
     ...configuration,
     ...(configuration.type === 'numeric' ? { type: 'number' } : {}),
     ...(raw.type === 'ItemChoice' && typeof configuration.choices === 'number' ? { choices: { 0: { count: configuration.choices } } } : {}),
-    ...(raw.type === 'ItemChoice' && isRecord(configuration.choices) ? { choices: Object.fromEntries(Object.entries(configuration.choices).map(([level, choice]) => [level, typeof choice === 'number' ? { count: choice } : choice])) } : {}),
+    ...(raw.type === 'ItemChoice' && isRecord(configuration.choices) ? { choices: Object.fromEntries(Object.entries(configuration.choices).map(([level, choice]) => [level, choice === null ? { count: 0 } : typeof choice === 'number' ? { count: choice } : isRecord(choice) && choice.count === null ? { ...choice, count: 0 } : choice])) } : {}),
     ...(raw.type === 'ItemGrant' && typeof configuration.uuid === 'string' && configuration.items === undefined ? { items: [{ uuid: configuration.uuid }], uuid: undefined } : {}),
     ...(raw.type === 'ItemChoice' && Array.isArray(configuration.pool) ? { pool: configuration.pool.map((item) => typeof item === 'string' ? { uuid: item } : item) } : {}),
     ...(raw.type === 'ItemGrant' && Array.isArray(configuration.items) ? { items: configuration.items.map((item) => typeof item === 'string' ? { uuid: item } : item) } : {}),
@@ -91,8 +91,7 @@ export function readFoundryAdvancementChoices(advancement: FoundryAdvancementRea
     for (const [rawLevel, rawChoice] of Object.entries(config.choices)) {
       const level = Number(rawLevel);
       if (!Number.isInteger(level) || level < 0 || !isRecord(rawChoice) || typeof rawChoice.count !== 'number' || !Number.isInteger(rawChoice.count) || rawChoice.count < 0) return fail(`has unsupported choice schedule at level ${rawLevel}`);
-      if (rawChoice.replacement === true) return fail(`uses unsupported replacement choices at level ${rawLevel}`);
-      groups.push({ level, count: rawChoice.count, pool, replacement: false });
+      groups.push({ level, count: rawChoice.count, pool, replacement: rawChoice.replacement === true });
     }
     if (groups.length === 0) return fail('has an empty choice schedule');
     return { supported: true, groups: groups.sort((a, b) => a.level - b.level) };
