@@ -98,7 +98,7 @@ function sourceEffectsAtLevel(level: number): EffectAuditEntry[] {
           key: change.key,
           operation: change.type,
           value: change.value,
-          classification: classifyPassiveEffectChange(source, '2024', change.key, change.type, change.value),
+          classification: classifyPassiveEffectChange(source, '2024', change.key, change.type, change.value, '6.0.0'),
         });
       }
     }
@@ -115,7 +115,7 @@ function runtimeDiagnosticInventory(level: number): string[] {
   return [...paths, ...legacyPaths].flatMap(({ relativePath, ruleset }) => {
     const document = parse(fs.readFileSync(path.join(sourceRoot, relativePath), 'utf8')) as SourceDocument;
     const source = { sourcePath: `packs/_source/${relativePath}`, pack: `dnd5e.${relativePath.split('/')[0]}`, type: document.type ?? '', id: document._id ?? '', name: document.name ?? '' };
-    const result = interpretPassiveEffects([{ source, effects: Array.isArray(document.effects) ? document.effects : [] }], ruleset);
+    const result = interpretPassiveEffects([{ source, effects: Array.isArray(document.effects) ? document.effects : [] }], ruleset, '6.0.0');
     return result.diagnostics.map((diagnostic) => `${relativePath}: ${diagnostic.key ?? 'malformed'}`);
   }).sort();
 }
@@ -166,7 +166,7 @@ function sourceEffects2014AtLevel(level: number): EffectAuditEntry[] {
       if (!record(effect) || effect.disabled || effect.transfer !== true || !record(effect.system) || !Array.isArray(effect.system.changes)) continue;
       for (const change of effect.system.changes) {
         if (!record(change) || typeof change.key !== 'string' || typeof change.type !== 'string' || !('value' in change)) continue;
-        audit.push({ sourcePath, name: document.name ?? '', key: change.key, operation: change.type, value: change.value, classification: classifyPassiveEffectChange(source, '2014', change.key, change.type, change.value) });
+        audit.push({ sourcePath, name: document.name ?? '', key: change.key, operation: change.type, value: change.value, classification: classifyPassiveEffectChange(source, '2014', change.key, change.type, change.value, '6.0.0') });
       }
     }
   }
@@ -251,9 +251,9 @@ describe('pinned passive effect audit', () => {
       const source = { sourcePath: `packs/_source/${sourcePath}`, pack: `dnd5e.${sourcePath.split('/')[0]}`, type: document.type ?? '', id: document._id ?? '', name: document.name ?? '' };
       const changes = effects.flatMap((effect) => {
         const system = record(effect.system) ? effect.system : {};
-        return Array.isArray(system.changes) ? system.changes.filter(record).map((change) => ({ key: change.key, operation: change.type, value: change.value, classification: classifyPassiveEffectChange(source, sourcePath.startsWith('classes24/') ? '2024' : '2014', String(change.key ?? ''), change.type, change.value) })) : [];
+        return Array.isArray(system.changes) ? system.changes.filter(record).map((change) => ({ key: change.key, operation: change.type, value: change.value, classification: classifyPassiveEffectChange(source, sourcePath.startsWith('classes24/') ? '2024' : '2014', String(change.key ?? ''), change.type, change.value, '6.0.0') })) : [];
       });
-      const result = interpretPassiveEffects([{ source, effects }], sourcePath.startsWith('classes24/') ? '2024' : '2014');
+      const result = interpretPassiveEffects([{ source, effects }], sourcePath.startsWith('classes24/') ? '2024' : '2014', '6.0.0');
       return { path: sourcePath, name: document.name ?? '', changes, diagnostics: result.diagnostics, contributions: result.contributions.map(({ target, operation, value }) => ({ target, operation, value })) };
     });
 
@@ -295,10 +295,10 @@ describe('pinned passive effect audit', () => {
         const system = record(effect.system) ? effect.system : {};
         return Array.isArray(system.changes) ? system.changes.filter(record) : [];
       });
-      const result = interpretPassiveEffects([{ source, effects }], ruleset);
+      const result = interpretPassiveEffects([{ source, effects }], ruleset, '6.0.0');
       return {
         sourcePath,
-        classification: [...new Set(changes.map((change) => classifyPassiveEffectChange(source, ruleset, String(change.key), change.type, change.value)))],
+        classification: [...new Set(changes.map((change) => classifyPassiveEffectChange(source, ruleset, String(change.key), change.type, change.value, '6.0.0')))],
         targets: result.contributions.map(({ target }) => target),
         diagnostics: result.diagnostics,
         expected: expectation,
