@@ -1,5 +1,6 @@
 import type { GrantedFeatAdvancementSummary, GrantedFeatSourceSummary } from './character-sources';
 import type { FoundrySourceReference } from './foundry-source-catalog';
+import { readFoundryAdvancement, readFoundryAdvancementChoices } from './foundry-advancement';
 import { setSpellChoice, setSpellcastingAbility, validateSpellChoices, type PersistedSpellChoiceSelection, type SpellChoice, type SpellChoiceOption, type SpellChoiceSelection } from './spell-configuration';
 
 export interface GrantedFeatSelection { feat: FoundrySourceReference; spellChoices: PersistedSpellChoiceSelection[]; }
@@ -9,7 +10,8 @@ export interface GrantedFeatChoiceConfiguration { kind: 'choice'; feat: FoundryS
 export function buildGrantedFeatConfiguration(source: GrantedFeatSourceSummary | undefined): GrantedFeatConfiguration {
   if (source === undefined || source.advancements.length === 0) return { kind: 'none' };
   const advancements = source.advancements;
-  if (advancements.some((entry) => entry.type !== 'ItemChoice')) return unsupported(source, 'Required granted feat advancement is not a structured ItemChoice');
+  const unsupportedAdvancement = advancements.find((entry) => entry.type !== 'ItemChoice');
+  if (unsupportedAdvancement) return unsupported(source, `Granted feat advancement ${unsupportedAdvancement.id} is not a structured ItemChoice`);
   const spells = advancements.filter(isSpellAdvancement);
   if (spells.length !== advancements.length) return unsupported(source, 'Required granted feat advancement is not a structured spell choice');
   const first = spells[0]!;
@@ -20,9 +22,15 @@ export function buildGrantedFeatConfiguration(source: GrantedFeatSourceSummary |
   for (const advancement of spells) {
     if (advancement.spellLevel === undefined || advancement.spellLists === undefined || advancement.abilityOptions === undefined || advancement.spellLists.length === 0 || advancement.abilityOptions.length === 0) return unsupported(source, `Granted feat advancement ${advancement.id} is missing structured restrictions`);
     if (normalize(advancement.spellLists).join('|') !== lists.join('|') || normalize(advancement.abilityOptions).join('|') !== abilities.join('|')) return unsupported(source, 'Granted feat spell choices do not share normalized restrictions');
-    const count = choiceCount(advancement);
-    if (count === undefined) return unsupported(source, `Granted feat advancement ${advancement.id} is missing a choice count`);
-    const spellDependencies = advancement.dependencies.filter((dependency) => dependency.source !== undefined && dependency.source !== null && dependency.source.type.toLowerCase() === 'spell');
+    const decoded = readFoundryAdvancement(advancement.raw, { sourcePath: source.source.sourcePath, ruleset: source.source.sourcePath.includes('24') ? '2024' : '2014' });
+    const choice = readFoundryAdvancementChoices(decoded);
+    if (!choice.supported) return unsupported(source, choice.diagnostic);
+    const count = choice.groups.at(-1)?.count;
+    if (count === undefined || count < 1) return unsupported(source, `${source.source.sourcePath}: advancement ${advancement.id} is missing a choice count`);
+    const unresolved = advancement.dependencies.find((dependency) => !dependency.source && dependency.reason !== 'unresolved selector');
+    if (unresolved) return unsupported(source, `Granted feat advancement ${advancement.id} has unresolved original UUID ${unresolved.uuid}`);
+    const configuredPool = new Set(choice.groups.flatMap((group) => group.pool));
+    const spellDependencies = advancement.dependencies.filter((dependency) => (configuredPool.size === 0 || configuredPool.has(dependency.uuid)) && dependency.source?.type.toLowerCase() === 'spell');
     if (spellDependencies.some((dependency) => dependency.source === undefined || dependency.source === null || !hasRequiredSpellMetadata(dependency.source))) return unsupported(source, `Granted feat advancement ${advancement.id} has spell options without required level/list metadata`);
     const options = spellDependencies.flatMap((dependency): SpellChoiceOption[] => dependency.source === undefined || dependency.source === null ? [] : [{ value: referenceValue(dependency.source), source: { ...dependency.source }, label: dependency.source.name, ...(dependency.description === undefined ? {} : { description: dependency.description }) }]);
     if (options.length === 0) return unsupported(source, `Granted feat advancement ${advancement.id} has no authoritative spell options`);
@@ -92,14 +100,13 @@ export function validateGrantedFeatConfiguration(configuration: GrantedFeatConfi
 
 function isSpellAdvancement(entry: GrantedFeatAdvancementSummary): boolean { return entry.raw.type === 'ItemChoice' && isRecord(entry.raw.configuration) && entry.raw.configuration.type === 'spell'; }
 function isListSelector(choice: SpellChoice): boolean { return choice.raw.type === 'spell-list' || (isRecord(choice.raw.configuration) && choice.raw.configuration.type === 'spell-list'); }
-function choiceCount(entry: GrantedFeatAdvancementSummary): number | undefined { const c = isRecord(entry.raw.configuration) ? entry.raw.configuration.choices : undefined; if (typeof c === 'number' && Number.isInteger(c) && c > 0) return c; if (Array.isArray(c)) { const first = c[0]; if (isRecord(first) && typeof first.count === 'number' && Number.isInteger(first.count) && first.count > 0) return first.count; } if (isRecord(c) && typeof c.count === 'number' && Number.isInteger(c.count) && c.count > 0) return c.count; if (isRecord(c)) { const first = Object.values(c)[0]; if (isRecord(first) && typeof first.count === 'number' && Number.isInteger(first.count) && first.count > 0) return first.count; } return undefined; }
 function featKey(feat: FoundrySourceReference, suffix: string): string { return `feat:${feat.sourcePath}:${feat.pack}:${feat.type}:${feat.id}:${suffix}`; }
 function normalize(values: string[]): string[] { return [...new Set(values.map((value) => value.trim().toLowerCase()).filter(Boolean))].sort(); }
 function referenceValue(reference: FoundrySourceReference): string { return `${reference.pack}:${reference.type}:${reference.id}`; }
 function optionSourceLists(source: FoundrySourceReference): string[] { const value = (source as FoundrySourceReference & { spellLists?: unknown }).spellLists; return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string').map((entry) => entry.toLowerCase()) : []; }
 function spellMetadata(source: FoundrySourceReference): { level?: number; spellLists?: string[] } { const value = source as FoundrySourceReference & { level?: unknown; spellLists?: unknown }; const level = typeof value.level === 'number' && Number.isInteger(value.level) ? value.level : undefined; const spellLists = Array.isArray(value.spellLists) ? value.spellLists.filter((entry): entry is string => typeof entry === 'string').map((entry) => entry.toLowerCase()) : undefined; return { ...(level === undefined ? {} : { level }), ...(spellLists === undefined ? {} : { spellLists }) }; }
 function hasRequiredSpellMetadata(source: FoundrySourceReference): boolean { const metadata = spellMetadata(source); return metadata.level !== undefined && metadata.spellLists !== undefined && metadata.spellLists.length > 0; }
-function unsupported(source: GrantedFeatSourceSummary, reason: string): GrantedFeatConfiguration { return { kind: 'unsupported', feat: { ...source.source }, reason }; }
+function unsupported(source: GrantedFeatSourceSummary, reason: string): GrantedFeatConfiguration { return { kind: 'unsupported', feat: { ...source.source }, reason: reason.includes(source.source.sourcePath) ? reason : `${source.source.sourcePath}: ${reason}` }; }
 function sameReference(a: FoundrySourceReference, b: FoundrySourceReference): boolean { return a.sourcePath === b.sourcePath && a.pack === b.pack && a.type === b.type && a.id === b.id; }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
 function cloneSelections(values: SpellChoiceSelection[]): SpellChoiceSelection[] { return values.map((value) => typeof value === 'string' ? value : { ...value }); }

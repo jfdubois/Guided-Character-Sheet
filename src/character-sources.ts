@@ -8,7 +8,7 @@ import { projectStartingEquipment, type EquipmentPackageSummary } from './equipm
 import { readFoundryActivities, readFoundryUsesDiagnostic, type FoundryActivitySummary, type FoundryUsesSummary } from './foundry-activity-summary';
 import { normalizeFoundryDescription } from './foundry-description';
 import { formatFoundryIdentifier, readFoundryScaleValue, type FoundryScaleValue } from './foundry-scale-value';
-import { readFoundryAdvancement } from './foundry-advancement';
+import { readFoundryAdvancement, readFoundryAdvancementChoices, readFoundryItemGrant } from './foundry-advancement';
 
 export interface CharacterSourceOption {
   name: string;
@@ -74,6 +74,7 @@ export interface BackgroundSourceSummary {
   skills: string[];
   languages: string[];
   languageChoices: BackgroundLanguageChoice[];
+  diagnostics?: string[];
   tools: string[];
   feat?: FoundrySourceReference;
   grantedFeats?: GrantedFeatSourceSummary[];
@@ -292,7 +293,7 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
     for (const candidate of entries) {
       const entry = candidate.value;
       if (!isRecord(entry) || typeof candidate.id !== 'string' || typeof entry.type !== 'string') continue;
-      const decoded = readFoundryAdvancement({ ...entry, _id: candidate.id }, { sourcePath: source.sourcePath, ruleset });
+      const decoded = readFoundryAdvancement(entry, { sourcePath: source.sourcePath, ruleset });
       const configuration = decoded.supported ? decoded.configuration : {};
       const spellMetadata = readSpellAdvancementMetadata(configuration);
       let dependencies = spellMetadata?.valid === true && spellPoolValues(configuration).length === 0
@@ -650,21 +651,36 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
         advancements.push({ id: entry._id, type: decoded.supported ? decoded.type : 'Unsupported', level: decoded.supported ? decoded.level ?? 0 : 0, title: typeof entry.title === 'string' ? entry.title : entry.type, hint: typeof entry.hint === 'string' ? entry.hint : '', dependencies: decoded.supported ? dependencies : [{ uuid: entry._id, source: null, reason: decoded.diagnostic }], raw: entry });
       }
       const skills: string[] = []; const languages: string[] = []; const tools: string[] = []; const languageChoices: BackgroundLanguageChoice[] = [];
-      for (const advancement of advancements.filter((entry) => entry.type === 'Trait')) {
-        const configuration = isRecord(advancement.raw.configuration) ? advancement.raw.configuration : {};
-        for (const grant of stringValues(configuration.grants)) {
+      const diagnostics: string[] = [];
+      for (const advancement of advancements) {
+        if (advancement.type === 'Unsupported') {
+          diagnostics.push(...advancement.dependencies.flatMap((dependency) => dependency.reason ? [dependency.reason] : []));
+          continue;
+        }
+        if (!['Trait', 'ItemGrant', 'AbilityScoreImprovement'].includes(advancement.type)) diagnostics.push(`${sourcePath}: advancement ${advancement.id} has unsupported background type ${advancement.type}`);
+        if (advancement.type !== 'Trait') continue;
+        const decoded = readFoundryAdvancement(advancement.raw, { sourcePath, ruleset });
+        if (!decoded.supported) { diagnostics.push(decoded.diagnostic); continue; }
+        for (const grant of stringValues(decoded.configuration.grants)) {
           const category = grant.split(':', 1)[0];
           if (category === 'skills') skills.push(grant);
           else if (category === 'languages') languages.push(grant);
           else if (category === 'tool' || category === 'tools') tools.push(grant);
         }
-        if (Array.isArray(configuration.choices)) for (const choice of configuration.choices) if (isRecord(choice) && typeof choice.count === 'number') {
-          const pool = stringValues(choice.pool);
-          if (pool.some((value) => value.startsWith('languages:'))) languageChoices.push({ count: choice.count, pool });
+        if (Array.isArray(decoded.configuration.choices) && decoded.configuration.choices.length > 0) {
+          const choices = readFoundryAdvancementChoices(decoded);
+          if (!choices.supported) diagnostics.push(choices.diagnostic);
+          else for (const group of choices.groups) if (group.pool.some((value) => value.startsWith('languages:'))) languageChoices.push({ count: group.count, pool: group.pool });
         }
       }
       const itemGrants = advancements.filter((entry) => entry.type === 'ItemGrant');
-      const granted = itemGrants.flatMap((entry) => entry.dependencies.flatMap((dependency) => dependency.source ? [{ advancementId: entry.id, source: dependency.source }] : []));
+      const granted = itemGrants.flatMap((entry) => {
+        const decoded = readFoundryAdvancement(entry.raw, { sourcePath, ruleset });
+        const grant = readFoundryItemGrant(decoded);
+        if (!grant.supported) { diagnostics.push(grant.diagnostic); return []; }
+        for (const dependency of entry.dependencies) if (grant.uuids.includes(dependency.uuid) && !dependency.source) diagnostics.push(`${sourcePath}: advancement ${entry.id} unresolved original UUID ${dependency.uuid}`);
+        return entry.dependencies.flatMap((dependency) => grant.uuids.includes(dependency.uuid) && dependency.source ? [{ advancementId: entry.id, source: dependency.source }] : []);
+      });
       const grantedFeatEntries = granted.filter((entry) => entry.source.type === 'feat');
       const grantedFeats = await Promise.all(grantedFeatEntries.map((entry) => projectGrantedFeat(entry.source, ruleset, entry.advancementId)));
       const grantedFeat = grantedFeats[0];
@@ -676,7 +692,7 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
       const description = rawDescription === undefined ? undefined : toPlainText(ruleset === '2014' ? rawDescription.split(/<hr\s*\/?>/i, 1)[0] : rawDescription);
       const startingEquipment = Array.isArray(system.startingEquipment) ? await projectStartingEquipment(system.startingEquipment, ruleset === '2024' && typeof system.wealth === 'string' ? system.wealth : undefined) : undefined;
       const featReference = ruleset === '2014' ? granted[0]?.source : grantedFeatEntries[0]?.source;
-      return { source: record.reference, ruleset, ...(description ? { description } : {}), ...(abilityConfig ? { abilityScores: { ...(ability ? { advancementId: ability.id } : {}), ...(typeof abilityConfig.points === 'number' ? { points: abilityConfig.points } : {}), ...(Array.isArray(abilityConfig.locked) ? { locked: stringValues(abilityConfig.locked) } : {}), ...(isRecord(abilityConfig.fixed) ? { fixed: abilityConfig.fixed as Record<string, number> } : {}), ...(typeof abilityConfig.cap === 'number' ? { cap: abilityConfig.cap } : {}), } } : {}), skills, languages, languageChoices, tools, grantedFeats, ...(featReference ? { feat: featReference, ...(grantedFeat === undefined ? {} : { grantedFeat }) } : {}), features: ruleset === '2014' ? featureRecords : [], equipment, ...(typeof system.wealth === 'string' ? { wealth: system.wealth } : {}), ...(startingEquipment === undefined ? {} : { startingEquipment }) };
+      return { source: record.reference, ruleset, ...(description ? { description } : {}), ...(abilityConfig ? { abilityScores: { ...(ability ? { advancementId: ability.id } : {}), ...(typeof abilityConfig.points === 'number' ? { points: abilityConfig.points } : {}), ...(Array.isArray(abilityConfig.locked) ? { locked: stringValues(abilityConfig.locked) } : {}), ...(isRecord(abilityConfig.fixed) ? { fixed: abilityConfig.fixed as Record<string, number> } : {}), ...(typeof abilityConfig.cap === 'number' ? { cap: abilityConfig.cap } : {}), } } : {}), skills, languages, languageChoices, tools, ...(diagnostics.length > 0 ? { diagnostics } : {}), grantedFeats, ...(featReference ? { feat: featReference, ...(grantedFeat === undefined ? {} : { grantedFeat }) } : {}), features: ruleset === '2014' ? featureRecords : [], equipment, ...(typeof system.wealth === 'string' ? { wealth: system.wealth } : {}), ...(startingEquipment === undefined ? {} : { startingEquipment }) };
     },
     async getWeaponMasteryDescriptions() {
       masteryDescriptionsPromise ??= (async () => {

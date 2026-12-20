@@ -345,7 +345,7 @@ _id: shared-feature`,
       [`${root}/packs/_source/feats24/bad.yml`]: `type: feat\nname: Bad Feat\nsystem:\n  advancement:\n    broken: { type: ItemChoice, configuration: { type: spell, restriction: { list: [not-a-supported-restriction] } } }\n_id: bad`,
     }), root);
     const result = await index.getBackgroundSummary('2024', 'packs/_source/origins24/backgrounds/test.yml');
-    expect(result.grantedFeat?.advancements).toEqual([expect.objectContaining({ id: 'broken', type: 'ItemChoice', raw: expect.objectContaining({ type: 'ItemChoice' }), dependencies: expect.arrayContaining([expect.objectContaining({ uuid: 'spell:*', source: null })]) })]);
+    expect(result.grantedFeat?.advancements).toEqual([expect.objectContaining({ id: 'broken', type: 'Unsupported', raw: expect.objectContaining({ type: 'ItemChoice' }), dependencies: expect.arrayContaining([expect.objectContaining({ source: null, reason: expect.stringContaining('no valid _id') })]) })]);
   });
 
   it('selects the feat when an item grant also contains a non-feat dependency', async () => {
@@ -443,6 +443,31 @@ _id: new`,
     await expect(index.getBackgroundSummary('2024', 'packs/_source/origins24/backgrounds/sage.yml')).resolves.toMatchObject({
       abilityScores: { points: 3, locked: ['str', 'dex', 'con'] }, feat: { name: 'Magic Initiate' }, skills: ['skills:arc', 'skills:his'], tools: ['tool:art:calligrapher'], languageChoices: [{ count: 2, pool: ['languages:standard:*'] }],
     });
+  });
+
+  it('reports missing ItemGrant items and unresolved original UUIDs with source identity', async () => {
+    const root = 'sources';
+    const sourcePath = 'packs/_source/origins24/backgrounds/diagnostics.yml';
+    const index = createSourceIndex(memoryAdapter({
+      [`${root}/${sourcePath}`]: `type: background
+name: Diagnostics
+system:
+  source: { rules: 2024 }
+  advancement:
+    - _id: absent
+      type: ItemGrant
+      configuration: {}
+    - _id: unresolved
+      type: ItemGrant
+      configuration: { items: [{ uuid: Compendium.dnd5e.feats24.Item.missing }] }
+_id: diagnostics`,
+    }), root);
+    const result = await index.getBackgroundSummary('2024', sourcePath);
+    expect(result.diagnostics).toEqual(expect.arrayContaining([
+      expect.stringContaining(`${sourcePath}: advancement absent`),
+      expect.stringContaining(`${sourcePath}: advancement unresolved unresolved original UUID Compendium.dnd5e.feats24.Item.missing`),
+    ]));
+    expect(result.feat).toBeUndefined();
   });
   it('accepts pinned class advancements with omitted optional metadata and keeps raw records', async () => {
     const root = 'sources';
@@ -1200,10 +1225,7 @@ _id: wizard-id`,
       expect.stringContaining('unsupported'),
       expect.stringContaining('mixed'),
     ]));
-    expect(configuration.choices.filter((choice) => choice.kind === 'spell')).toEqual(expect.arrayContaining([
-      expect.objectContaining({ advancementId: 'unsupported', options: [] }),
-      expect.objectContaining({ advancementId: 'mixed', options: [] }),
-    ]));
+    expect(configuration.choices.filter((choice) => choice.kind === 'spell')).toEqual([]);
   });
 
   it('keeps descriptions for direct class feature choices', async () => {
@@ -1255,7 +1277,7 @@ _id: wizard-id`,
         expect(ancestry?.options[0]).toMatchObject({ label: 'Black', description: expect.stringContaining('exhale destructive acid') });
       }
     }
-    const result = buildSpeciesConfiguration({ source: { ...lookupSnapshot, sourcePath: 'packs/_source/origins24/species/test.yml', pack: 'dnd5e.origins24', type: 'race', id: 'test', name: 'Test' }, ruleset: '2024', advancements: [{ id: 'resistance', type: 'Trait', level: 0, hint: 'Resistance', automatic: false, dependencies: [{ uuid: 'dr:necrotic', source: null, reason: 'unresolved selector' }], raw: { configuration: { choices: [{ count: 1, pool: ['dr:necrotic'] }] } } }] }, lookupSnapshot);
+    const result = buildSpeciesConfiguration({ source: { ...lookupSnapshot, sourcePath: 'packs/_source/origins24/species/test.yml', pack: 'dnd5e.origins24', type: 'race', id: 'test', name: 'Test' }, ruleset: '2024', advancements: [{ id: 'resistance', type: 'Trait', level: 0, hint: 'Resistance', automatic: false, dependencies: [{ uuid: 'dr:necrotic', source: null, reason: 'unresolved selector' }], raw: { _id: 'resistance', type: 'Trait', configuration: { choices: [{ count: 1, pool: ['dr:necrotic'] }] } } }] }, lookupSnapshot);
     expect(result.choices[0]?.options[0]).toMatchObject({ value: 'dr:necrotic', label: 'Necrotic', source: { type: 'damage-resistance' } });
     expect(result.diagnostics).toEqual([]);
   });

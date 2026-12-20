@@ -8,11 +8,11 @@ function spell(id: string, level: number, lists: string[], name = id): FoundrySo
 function dependency(id: string, level: number, lists: string[]): { uuid: string; source: FoundrySourceReference } { const source = spell(id, level, lists); return { uuid: `Compendium.dnd5e.spells.Item.${id}`, source }; }
 const magicInitiate: GrantedFeatSourceSummary = {
   source: { sourcePath: 'packs/_source/feats24/magic-initiate.yml', pack: 'dnd5e.feats24', type: 'feat', id: 'magic-initiate', name: 'Magic Initiate' },
-  advancements: [{ id: 'cantrips', type: 'ItemChoice', title: 'Two Cantrips', hint: '', dependencies: [dependency('guidance', 0, ['cleric']), dependency('light', 0, ['cleric']), dependency('mage-hand', 0, ['wizard'])], spellLevel: 0, spellLists: ['cleric', 'wizard'], abilityOptions: ['int', 'wis', 'cha'], raw: { type: 'ItemChoice', configuration: { type: 'spell', choices: 2 } } }, { id: 'first', type: 'ItemChoice', title: 'Level 1 Spell', hint: '', dependencies: [dependency('bless', 1, ['cleric']), dependency('shield', 1, ['wizard'])], spellLevel: 1, spellLists: ['cleric', 'wizard'], abilityOptions: ['int', 'wis', 'cha'], raw: { type: 'ItemChoice', configuration: { type: 'spell', choices: 1 } } }],
+  advancements: [{ id: 'cantrips', type: 'ItemChoice', title: 'Two Cantrips', hint: '', dependencies: [dependency('guidance', 0, ['cleric']), dependency('light', 0, ['cleric']), dependency('mage-hand', 0, ['wizard'])], spellLevel: 0, spellLists: ['cleric', 'wizard'], abilityOptions: ['int', 'wis', 'cha'], raw: { _id: 'cantrips', type: 'ItemChoice', configuration: { type: 'spell', choices: 2, pool: [] } } }, { id: 'first', type: 'ItemChoice', title: 'Level 1 Spell', hint: '', dependencies: [dependency('bless', 1, ['cleric']), dependency('shield', 1, ['wizard'])], spellLevel: 1, spellLists: ['cleric', 'wizard'], abilityOptions: ['int', 'wis', 'cha'], raw: { _id: 'first', type: 'ItemChoice', configuration: { type: 'spell', choices: 1, pool: [] } } }],
 };
 const magicInitiateObjectCounts: GrantedFeatSourceSummary = {
   ...magicInitiate,
-  advancements: magicInitiate.advancements.map((advancement, index) => ({ ...advancement, raw: { type: 'ItemChoice', configuration: { type: 'spell', choices: { '0': { count: index === 0 ? 2 : 1 } } } } })),
+  advancements: magicInitiate.advancements.map((advancement, index) => ({ ...advancement, raw: { _id: advancement.id, type: 'ItemChoice', configuration: { type: 'spell', choices: { '0': { count: index === 0 ? 2 : 1 } }, pool: [] } } })),
 };
 function requireChoice(configuration: ReturnType<typeof buildGrantedFeatConfiguration>): GrantedFeatChoiceConfiguration { if (configuration.kind !== 'choice') throw new Error(`Expected choice, got ${configuration.kind}${configuration.kind === 'unsupported' ? `: ${configuration.reason}` : ''}`); return configuration; }
 
@@ -38,6 +38,12 @@ describe('granted feat configuration', () => {
   it('supports Foundry object-map choice counts', () => {
     const configuration = requireChoice(buildGrantedFeatConfiguration(magicInitiateObjectCounts));
     expect(configuration.spellChoices.slice(1).map((choice) => choice.count)).toEqual([2, 1]);
+  });
+  it('limits explicit UUID pools to their original entries', () => {
+    const first = magicInitiate.advancements[0]!;
+    const allowed = first.dependencies[0]!.uuid;
+    const configured = buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...first, raw: { ...first.raw, configuration: { type: 'spell', choices: { 0: { count: 1 } }, pool: [{ uuid: allowed, sort: 0 }] } } }] });
+    expect(requireChoice(configured).spellChoices[1]?.options.map((option) => option.source.id)).toEqual(['guidance']);
   });
   it('includes full feat source identity in synthetic keys', () => {
     const alternate = buildGrantedFeatConfiguration({ ...magicInitiate, source: { ...magicInitiate.source, sourcePath: 'packs/other/magic-initiate.yml' } });
@@ -90,7 +96,7 @@ describe('granted feat configuration', () => {
     expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...magicInitiate.advancements[0]!, type: 'Trait' }] })).toMatchObject({ kind: 'unsupported' });
     expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...magicInitiate.advancements[0]!, raw: { type: 'ItemChoice', configuration: { type: 'feat', choices: 1 } } }] })).toMatchObject({ kind: 'unsupported', reason: expect.stringContaining('spell choice') });
     expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...magicInitiate.advancements[0]!, type: 'Trait', raw: { type: 'Trait', configuration: { grants: ['advantage'] } } }] })).toMatchObject({ kind: 'unsupported', reason: expect.stringContaining('ItemChoice') });
-    expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...magicInitiate.advancements[0]!, title: 'Two Cantrips', raw: { type: 'ItemChoice', configuration: { type: 'spell' } } }] })).toMatchObject({ kind: 'unsupported', reason: expect.stringContaining('choice count') });
+    expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...magicInitiate.advancements[0]!, title: 'Two Cantrips', raw: { type: 'ItemChoice', configuration: { type: 'spell' } } }] })).toMatchObject({ kind: 'unsupported', reason: expect.stringContaining('no valid _id') });
     expect(buildGrantedFeatConfiguration({ ...magicInitiate, advancements: [{ ...magicInitiate.advancements[0]!, dependencies: [dependency('missing', 0, [])] }] })).toMatchObject({ kind: 'unsupported', reason: expect.stringContaining('metadata') });
     const missingLists = dependency('missing-lists', 0, ['cleric']);
     delete (missingLists.source as unknown as Record<string, unknown>).spellLists;
