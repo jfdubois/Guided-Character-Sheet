@@ -1,3 +1,4 @@
+import { withSyntheticAdvancementRecords } from './support/synthetic-foundry';
 import { describe, expect, it } from 'vitest';
 import { buildClassConfiguration, restoreClassConfiguration, setClassSelection, toClassProgressionSelection, type ClassAdvancementSelection } from '../src/class-configuration';
 import { buildClassLevelCards, getFirstIncompleteClassLevel, renderClassLevelCards } from '../src/class-level-cards';
@@ -10,7 +11,7 @@ const feature = (id: string, level: number, name: string, requiresChoice?: { key
   ...(requiresChoice ? { requiresChoice } : {}), description: `${name} description`,
 });
 function summary(): ClassSourceSummary {
-  return {
+  return withSyntheticAdvancementRecords({
     source: { sourcePath: 'classes/test.yml', pack: 'dnd5e.classes', type: 'class', id: 'test', name: 'Tester' }, ruleset: '2014', hitDie: 'd8',
     features: [feature('f1', 1, 'First feature'), feature('f3', 3, 'Subclass feature', { key: 'class:subclass', value: 'Compendium.dnd5e.subclasses.Item.subclass1' })],
     advancements: [
@@ -21,7 +22,7 @@ function summary(): ClassSourceSummary {
       { id: 'subchoice', type: 'ItemChoice', level: 3, title: 'Subclass choice', hint: '', dependencies: [], requiresChoice: { key: 'class:subclass', value: 'Compendium.dnd5e.subclasses.Item.subclass1' }, raw: { configuration: { choices: 1, pool: ['option'] } } },
       { id: 'later', type: 'ItemGrant', level: 4, title: 'Later', hint: '', dependencies: [], raw: {} },
     ],
-  };
+  });
 }
 
 describe('class level cards', () => {
@@ -82,7 +83,8 @@ describe('class level cards', () => {
     const source = summary();
     source.features = [...(source.features ?? []), feature('scholar-feature', 2, 'Scholar')];
     source.advancements = [...source.advancements, { id: 'scholar-feature', type: 'ItemGrant', level: 2, title: 'Scholar', hint: '', dependencies: [], raw: {} }, { id: 'scholar-choice', type: 'Trait', level: 2, title: 'Scholar', hint: '', dependencies: [], raw: { configuration: { choices: 1, pool: ['Arcana', 'History'] } } }];
-    const cards = buildClassLevelCards(source, buildClassConfiguration(source, snapshot, 2));
+    const shaped = withSyntheticAdvancementRecords(source);
+    const cards = buildClassLevelCards(shaped, buildClassConfiguration(shaped, snapshot, 2));
     const levelCards = cards.find((row) => row.level === 2)?.cards ?? [];
     expect(levelCards.filter((card) => card.title === 'Scholar')).toHaveLength(1);
     expect(levelCards.find((card) => card.key === 'feature:scholar-feature')?.choiceAdvancementIds).toContain('scholar-choice');
@@ -92,7 +94,8 @@ describe('class level cards', () => {
     const source = summary();
     source.features = [...(source.features ?? []), feature('scholar-one', 2, 'Scholar'), feature('scholar-two', 2, 'Scholar')];
     source.advancements = [...source.advancements, { id: 'scholar-one', type: 'ItemGrant', level: 2, title: 'Scholar', hint: '', dependencies: [], raw: {} }, { id: 'scholar-two', type: 'ItemGrant', level: 2, title: 'Scholar', hint: '', dependencies: [], raw: {} }, { id: 'scholar-choice', type: 'Trait', level: 2, title: 'Scholar', hint: '', dependencies: [], raw: { configuration: { choices: 1, pool: ['Arcana'] } } }];
-    const cards = buildClassLevelCards(source, buildClassConfiguration(source, snapshot, 2));
+    const shaped = withSyntheticAdvancementRecords(source);
+    const cards = buildClassLevelCards(shaped, buildClassConfiguration(shaped, snapshot, 2));
     const levelCards = cards.find((row) => row.level === 2)?.cards ?? [];
     expect(levelCards.filter((card) => card.title === 'Scholar')).toHaveLength(3);
     expect(levelCards.find((card) => card.key === 'advancement:scholar-choice')?.choiceAdvancementIds).toContain('scholar-choice');

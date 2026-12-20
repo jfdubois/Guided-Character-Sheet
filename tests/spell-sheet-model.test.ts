@@ -1,3 +1,4 @@
+import { withSyntheticAdvancementRecords } from './support/synthetic-foundry';
 import { describe, expect, it } from 'vitest';
 import type { AbilityScoreResults } from '../src/ability-scores';
 import type { CharacterDocument } from '../src/character-model';
@@ -56,11 +57,12 @@ describe('spell sheet projection', () => {
     const guidance = spell('guidance', 'Guidance', 0); const sacred = spell('sacred-flame', 'Sacred Flame', 0); const bless = spell('bless', 'Bless', 1);
     guidance.spellLists = ['cleric']; sacred.spellLists = ['cleric']; bless.spellLists = ['cleric'];
     const feat = { ...ref('magic-initiate', 'Magic Initiate'), type: 'feat' as const, identifier: 'magic-initiate' };
-    const background: BackgroundSourceSummary = { source: { sourcePath: 'packs/_source/backgrounds/sage.yml', pack: 'dnd5e.backgrounds', type: 'background', id: 'sage', name: 'Sage', identifier: 'sage' }, ruleset: '2024', skills: [], languages: [], languageChoices: [], tools: [], features: [], equipment: [], grantedFeat: { source: feat, advancements: [
+    const backgroundBase: BackgroundSourceSummary = { source: { sourcePath: 'packs/_source/backgrounds/sage.yml', pack: 'dnd5e.backgrounds', type: 'background', id: 'sage', name: 'Sage', identifier: 'sage' }, ruleset: '2024', skills: [], languages: [], languageChoices: [], tools: [], features: [], equipment: [], grantedFeat: { source: feat, advancements: [
       { id: 'cantrips', type: 'ItemChoice', title: 'Cantrips', hint: '', dependencies: [{ uuid: guidance.id, source: guidance }, { uuid: sacred.id, source: sacred }], spellLevel: 0, spellLists: ['cleric'], abilityOptions: ['wis'], raw: { type: 'ItemChoice', configuration: { type: 'spell', choices: 2 } } },
       { id: 'spell', type: 'ItemChoice', title: 'Spell', hint: '', dependencies: [{ uuid: bless.id, source: bless }], spellLevel: 1, spellLists: ['cleric'], abilityOptions: ['wis'], raw: { type: 'ItemChoice', configuration: { type: 'spell', choices: 1, spell: { uses: { max: 1, per: 'lr', requireSlot: false } } } } },
     ] } };
-    const configuration = buildGrantedFeatConfiguration(background.grantedFeat)!;
+    const background: BackgroundSourceSummary = { ...backgroundBase, grantedFeat: withSyntheticAdvancementRecords(backgroundBase.grantedFeat!) };
+    const configuration = buildGrantedFeatConfiguration(background.grantedFeat);
     if (configuration.kind !== 'choice') throw new Error('expected feat choice');
     const selected = structuredClone(document); selected.background = { ...background.source, identifier: 'sage' }; selected.backgroundChoices = { grantedFeat: { feat, spellChoices: [
       { key: configuration.spellChoices[0]!.key, advancementId: 'spell-list', kind: 'spell-list', selected: ['cleric'] },
@@ -172,7 +174,8 @@ describe('spell sheet projection', () => {
     };
     const grantedFeat = background.grantedFeat!;
     grantedFeat.advancements[0]!.dependencies.push({ uuid: 'sacred-flame', source: sacredFlame });
-    const configuration = buildGrantedFeatConfiguration(grantedFeat);
+    background.grantedFeat = withSyntheticAdvancementRecords(grantedFeat);
+    const configuration = buildGrantedFeatConfiguration(background.grantedFeat);
     if (configuration.kind !== 'choice') throw new Error('expected choice configuration');
     const cantripGuidance = configuration.spellChoices[1]!.options[0]!.source;
     const cantripSacredFlame = configuration.spellChoices[1]!.options[1]!.source;

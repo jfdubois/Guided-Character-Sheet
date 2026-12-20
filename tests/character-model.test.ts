@@ -1,3 +1,4 @@
+import { withSyntheticAdvancementRecords } from './support/synthetic-foundry';
 import { describe, expect, it } from 'vitest';
 import { createCharacterDocument, parseCharacterDocument, withAbilityScores, withBackground, withBackgroundAbilityScores, withBackgroundGrantedFeat, withBackgroundLanguages as withBackgroundLanguagesCore, withClassProgression, withName, withOrigin, withRuleset, withSpeciesConfiguration, withStandardArrayDraft, withRolledAbilityDraft, withPointBuyDraft, type CharacterDocument } from '../src/character-model';
 import { createDefaultAbilityScores, createPointBuyAbilityScores } from '../src/ability-scores';
@@ -17,10 +18,10 @@ const fighter24 = { sourcePath: 'packs/_source/classes24/fighter/fighter.yml', i
 const sage24 = { sourcePath: 'packs/_source/origins24/backgrounds/sage.yml', identifier: 'sage', id: 'sage-id' };
 const soldier24 = { sourcePath: 'packs/_source/origins24/backgrounds/soldier.yml', identifier: 'soldier', id: 'soldier-id' };
 const choiceConfiguration: BackgroundAbilityChoiceConfiguration = { kind: 'choice', advancementId: 'asi', points: 3, cap: 2, eligibleAbilities: ['int', 'wis', 'cha'], fixed: {} };
-const featSource: GrantedFeatSourceSummary = {
+const featSource: GrantedFeatSourceSummary = withSyntheticAdvancementRecords({
   source: { sourcePath: 'packs/_source/feats24/magic-initiate.yml', pack: 'dnd5e.feats24', type: 'feat', id: 'magic-initiate', name: 'Magic Initiate' },
   advancements: [{ id: 'cantrips', type: 'ItemChoice', title: 'Cantrips', hint: '', dependencies: [{ uuid: 'Compendium.dnd5e.spells.Item.guidance', source: { sourcePath: 'packs/_source/spells24/guidance.yml', pack: 'dnd5e.spells24', type: 'spell', id: 'guidance', name: 'Guidance', level: 0, spellLists: ['cleric'] } as FoundrySourceReference }], spellLevel: 0, spellLists: ['cleric'], abilityOptions: ['wis'], raw: { type: 'ItemChoice', configuration: { type: 'spell', choices: 1 } } }],
-};
+});
 function featConfiguration(): GrantedFeatChoiceConfiguration {
   const built = buildGrantedFeatConfiguration(featSource);
   if (built.kind !== 'choice') throw new Error('Expected feat choice configuration');

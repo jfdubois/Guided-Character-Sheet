@@ -1,3 +1,4 @@
+import { withSyntheticAdvancementRecords } from './support/synthetic-foundry';
 import { TFile } from 'obsidian';
 import { describe, expect, it, vi } from 'vitest';
 import { CharacterView, shouldConfirmRulesetReset, updateClassLevelDraft, collectFinalizationSpellUses, createAbilityScoreUpdate, getBackgroundFeatureCallouts, getBackgroundLanguageOptions as getBackgroundLanguageOptionsCore, getBackgroundOverview as getBackgroundOverviewCore, getBackgroundRenderState, getCharacterCreationSections, getCharacterRenderState, getClassFeatureCallouts, getClassChoiceHeading, getSelectedOriginId, getSpeciesFeatureCallouts, getSpeciesRenderState as getSpeciesRenderStateCore, getVisibleSpeciesTraitValues, renderSpeciesConfigurationControls as renderSpeciesConfigurationControlsCore, getClassRenderState, getClassChoiceLabel, renderClassConfigurationControls as renderClassConfigurationControlsCore, renderClassChoiceDetails, classChoiceDisplayOptionFromSource, getSelectedBackgroundLanguageValues as getSelectedBackgroundLanguageValuesCore, getBackgroundAbilityControlState, renderBackgroundAbilityControls, renderBackgroundGrantedFeatControls, validateCharacterCreationReadiness as validateCharacterCreationReadinessCore, shouldRenderClassFeatureSelections, resolveToolLabels, resolveWeaponLabels, getKnownLanguageKeys as getKnownLanguageKeysCore } from '../src/character-view';
@@ -18,7 +19,7 @@ function validateCharacterCreationReadiness(document: Parameters<typeof validate
 function getKnownLanguageKeys(document: Parameters<typeof getKnownLanguageKeysCore>[0], sources: CharacterSheetSources) { return getKnownLanguageKeysCore(document, { ...sources, configuration: officialConfigurationFixture }); }
 function renderClassConfigurationControls(root: Parameters<typeof renderClassConfigurationControlsCore>[0], configuration: Parameters<typeof renderClassConfigurationControlsCore>[1], onChange: Parameters<typeof renderClassConfigurationControlsCore>[2], onlyAdvancementId?: Parameters<typeof renderClassConfigurationControlsCore>[3], spellQuery?: Parameters<typeof renderClassConfigurationControlsCore>[4], resolvedPools?: Parameters<typeof renderClassConfigurationControlsCore>[5], expertise: Parameters<typeof renderClassConfigurationControlsCore>[6] = [], training: Parameters<typeof renderClassConfigurationControlsCore>[7] = [], known: Parameters<typeof renderClassConfigurationControlsCore>[8] = new Set()) { return renderClassConfigurationControlsCore(root, configuration, onChange, onlyAdvancementId, spellQuery, resolvedPools, expertise, training, known, officialConfigurationFixture); }
 function renderSpeciesConfigurationControls(root: Parameters<typeof renderSpeciesConfigurationControlsCore>[0], state: Parameters<typeof renderSpeciesConfigurationControlsCore>[1], configuration: Parameters<typeof renderSpeciesConfigurationControlsCore>[2], onChange: Parameters<typeof renderSpeciesConfigurationControlsCore>[3], known: Parameters<typeof renderSpeciesConfigurationControlsCore>[4] = new Set()) { return renderSpeciesConfigurationControlsCore(root, state, configuration, onChange, known, officialConfigurationFixture); }
-import { buildClassConfiguration, restoreClassConfiguration, setClassSelection, toClassProgressionSelection, validateClassConfiguration, type ClassAdvancementSelection } from '../src/class-configuration';
+import { buildClassConfiguration as buildClassConfigurationCore, restoreClassConfiguration, setClassSelection, toClassProgressionSelection, validateClassConfiguration, type ClassAdvancementSelection } from '../src/class-configuration';
 import { buildBackgroundAbilityConfiguration, type BackgroundAbilitySelection } from '../src/background-ability-configuration';
 import type { SpellChoice } from '../src/spell-configuration';
 import { getSpellChoiceQueryFilters, mergeSpellSelections, renderSpellChoiceControls } from '../src/character-view';
@@ -31,6 +32,7 @@ import { isRecord } from '../src/foundry-utils';
 import { applyCharacterLevelDraft } from '../src/character-level-change';
 
 const snapshot = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', commit: 'a'.repeat(40), systemVersion: '6.0.0' };
+function buildClassConfiguration(summary: Parameters<typeof buildClassConfigurationCore>[0], snapshot: Parameters<typeof buildClassConfigurationCore>[1], level?: number) { return buildClassConfigurationCore(withSyntheticAdvancementRecords(summary), snapshot, level ?? 1); }
 
 describe('source runtime replacement', () => {
   it('swaps the reader, index, and official context as one view runtime', () => {
@@ -81,7 +83,7 @@ function magicInitiateSummary(): NonNullable<BackgroundSourceSummary['grantedFea
 }
 
 function magicInitiateConfiguration() {
-  const configuration = buildGrantedFeatConfiguration(magicInitiateSummary());
+  const configuration = buildGrantedFeatConfiguration(withSyntheticAdvancementRecords(magicInitiateSummary()));
   if (configuration.kind !== 'choice') throw new Error('Expected Magic Initiate choice configuration');
   return configuration;
 }
@@ -100,7 +102,7 @@ function completeDocument(overrides: Partial<CharacterDocument> = {}): Character
 }
 
 function completeSources(background: BackgroundSourceSummary = acolyteSummary): CharacterSheetSources {
-  return { configuration: officialConfigurationFixture, species: { source: { sourcePath: creationOrigin.sourcePath, pack: 'dnd5e.origins24', type: 'race', id: 'elf', identifier: 'elf', name: 'Elf' }, ruleset: '2024', advancements: [] }, class: { source: { sourcePath: creationClass.sourcePath, pack: 'dnd5e.classes24', type: 'class', id: 'fighter', identifier: 'fighter', name: 'Fighter' }, ruleset: '2024', hitDie: 'd10', advancements: [] }, background, warnings: [] };
+  return { configuration: officialConfigurationFixture, species: withSyntheticAdvancementRecords({ source: { sourcePath: creationOrigin.sourcePath, pack: 'dnd5e.origins24', type: 'race', id: 'elf', identifier: 'elf', name: 'Elf' }, ruleset: '2024' as const, advancements: [] }), class: withSyntheticAdvancementRecords({ source: { sourcePath: creationClass.sourcePath, pack: 'dnd5e.classes24', type: 'class', id: 'fighter', identifier: 'fighter', name: 'Fighter' }, ruleset: '2024' as const, hitDie: 'd10', advancements: [] }), background: background.grantedFeat ? { ...background, grantedFeat: withSyntheticAdvancementRecords(background.grantedFeat) } : background, warnings: [] };
 }
 
 describe('character view render state', () => {
@@ -761,8 +763,8 @@ describe('character view render state', () => {
   });
 
   it('accepts expertise from proficient class/background/species skills and rejects a non-proficient skill', () => {
-    const rogueClass = { ...completeSources().class!, source: { ...completeSources().class!.source, identifier: 'rogue', name: 'Rogue', sourcePath: 'packs/_source/classes24/rogue.yml' }, proficiencies: { armor: [], weapons: [], tools: [], savingThrows: ['saves:dex'], languages: [], skills: [], choices: [] }, advancements: [{ id: 'skill-proficiencies', type: 'Trait', level: 1, title: 'Skill proficiencies', hint: '', dependencies: [], raw: { configuration: { mode: 'default', choices: 1, pool: ['skills:*'] } } }, { id: 'expertise', type: 'Trait', level: 1, title: 'Expertise', hint: '', dependencies: [], raw: { configuration: { mode: 'expertise', choices: 2, pool: ['skills:*'] } } }, { id: 'later-expertise', type: 'Trait', level: 6, title: 'Expertise', hint: '', dependencies: [], raw: { configuration: { mode: 'expertise', choices: 2, pool: ['skills:*'] } } }] };
-    const speciesSummary = { ...completeSources().species!, advancements: [{ id: 'species-skill', type: 'Trait', level: 1, hint: '', automatic: false, dependencies: [{ uuid: 'skills:per', source: null }], raw: { configuration: { choices: 1, pool: ['skills:per'] } } }] };
+    const rogueClass = withSyntheticAdvancementRecords({ ...completeSources().class!, source: { ...completeSources().class!.source, identifier: 'rogue', name: 'Rogue', sourcePath: 'packs/_source/classes24/rogue.yml' }, proficiencies: { armor: [], weapons: [], tools: [], savingThrows: ['saves:dex'], languages: [], skills: [], choices: [] }, advancements: [{ id: 'skill-proficiencies', type: 'Trait', level: 1, title: 'Skill proficiencies', hint: '', dependencies: [], raw: { configuration: { mode: 'default', choices: 1, pool: ['skills:*'] } } }, { id: 'expertise', type: 'Trait', level: 1, title: 'Expertise', hint: '', dependencies: [], raw: { configuration: { mode: 'expertise', choices: 2, pool: ['skills:*'] } } }, { id: 'later-expertise', type: 'Trait', level: 6, title: 'Expertise', hint: '', dependencies: [], raw: { configuration: { mode: 'expertise', choices: 2, pool: ['skills:*'] } } }] });
+    const speciesSummary = withSyntheticAdvancementRecords({ ...completeSources().species!, advancements: [{ id: 'species-skill', type: 'Trait', level: 1, hint: '', automatic: false, dependencies: [{ uuid: 'skills:per', source: null }], raw: { configuration: { choices: 1, pool: ['skills:per'] } } }] });
     const speciesBuilt = buildSpeciesConfiguration(speciesSummary, snapshot);
     const speciesChoice = speciesBuilt.choices[0]!;
     const speciesSelection = toSpeciesConfigurationSelection({ ...speciesBuilt, choices: [{ ...speciesChoice, selected: ['skills:per'] }] });
@@ -1175,7 +1177,7 @@ describe('character view render state', () => {
     const labels: string[] = [];
     const select = { multiple: false, selectedOptions: [], createEl: (_tag: string, options?: { value?: string; text?: string }) => { if (options?.text) labels.push(options.text); return { selected: false, disabled: false }; }, addEventListener: () => undefined };
     const field = { createEl: (tag: string, options?: { text?: string }) => { if (tag === 'label' && options?.text) labels.push(options.text); return select; } };
-    const root = { createDiv: () => field, createEl: () => ({}) };
+    const root = { createDiv: () => field, createEl: () => ({ createEl: () => ({}) }) };
     const source = { sourcePath: 'packs/_source/classfeatures/fighter/fighting-style/defense.yml', pack: 'dnd5e.classfeatures', type: 'feat', id: 'defense', name: 'Defense' };
     const configuration = buildClassConfiguration({ source: { sourcePath: 'packs/_source/classes/fighter.yml', pack: 'dnd5e.classes', type: 'class', id: 'fighter-id', name: 'Fighter' }, ruleset: '2014', hitDie: 'd10', advancements: [{ id: 'style', type: 'ItemChoice', level: 1, title: 'Fighting Style', hint: '', dependencies: [{ uuid: 'style', source }], raw: { configuration: { choices: 1, pool: ['style'] } } }] }, snapshot, 1);
     renderClassConfigurationControls(root as unknown as HTMLElement, configuration, () => undefined);
@@ -1291,7 +1293,7 @@ describe('character view render state', () => {
       createEl: (tag: string) => { order.push(tag); return tag === 'select' ? select : {}; },
       createDiv: () => { order.push('description'); return details; },
     };
-    const root = { createDiv: () => field, createEl: () => ({}) };
+    const root = { createDiv: () => field, createEl: () => ({ createEl: () => ({}) }) };
     const lifeDomain = { sourcePath: 'packs/_source/subclasses/life-domain.yml', pack: 'dnd5e.subclasses', type: 'subclass', id: 'life-domain', name: 'Life Domain' };
     const summary = { source: { sourcePath: 'packs/_source/classes/cleric.yml', pack: 'dnd5e.classes', type: 'class', id: 'cleric-id', name: 'Cleric' }, ruleset: '2014' as const, hitDie: 'd8', advancements: [{ id: 'domain', type: 'Subclass', level: 1, title: 'Divine Domain', hint: '', dependencies: [{ uuid: 'life-domain', source: lifeDomain, description: 'The Life domain focuses on vitality.' }], raw: { configuration: {} } }] };
     const configuration = buildClassConfiguration(summary, snapshot, 1);
@@ -2115,7 +2117,7 @@ describe('character view render state', () => {
     }, snapshot, 1);
     const choice = built.choices[0];
     if (choice?.kind !== 'expertise') throw new Error('Expected expertise choice');
-    const configuration = setClassSelection(built, { ...choice, selected: ['skills:acr'] });
+    const configuration = restoreClassConfiguration({ class: built.class, targetLevel: 1, selections: built.selections.map((entry) => entry.advancementId === choice.advancementId && entry.kind === 'expertise' ? { ...entry, selected: ['skills:acr'] } : entry) }, { class: built.class, summary: built.summary, configuration: built, snapshot });
 
     renderClassConfigurationControls(root as unknown as HTMLElement, configuration, () => undefined, undefined, undefined, undefined, ['skills:dec']);
 
@@ -2185,14 +2187,14 @@ describe('character view render state', () => {
   it('resolves wildcard sources through the class renderer and preserves the choice across equipment updates', async () => {
     const document = createSheetDocument();
     Object.assign(document.classProgressions[0], { targetLevel: 2, selections: [{ advancementId: 'tools', kind: 'trait', selected: ['tool:music:lyre'], configuredPool: ['tool:music:*'] } as ClassAdvancementSelection] });
-    const summary = {
+    const summary = withSyntheticAdvancementRecords({
       ...createSheetClassSummary(document),
       advancements: [
         { id: 'tools', type: 'Trait', level: 1, title: 'Tool proficiency', hint: '', dependencies: [], raw: { configuration: { choices: [{ count: 1, pool: ['tool:music:*'] }] } } },
         { id: 'skills', type: 'Trait', level: 2, title: 'Skill proficiency', hint: '', dependencies: [], raw: { configuration: { choices: 1, pool: ['skills:acr'] } } },
       ],
       startingEquipment: { roots: [], diagnostics: [] },
-    };
+    });
     const item = { sourcePath: 'packs/_source/items24/tools/lyre.yml', pack: 'dnd5e.items24', type: 'tool', id: 'document-id', identifier: 'lyre', name: 'Lyre', ruleset: '2024' as const, itemType: 'tool', magic: false, equippable: false, properties: [] };
     expect(buildClassConfiguration(summary, snapshot, 1).choices).toHaveLength(1);
     const selects: DropdownTestSelect[] = [];
@@ -2612,9 +2614,11 @@ describe('character view render state', () => {
     ];
     const file = new TFile(); file.path = 'Characters/ayla.json';
     const update = vi.fn(async (_file: TFile, apply: (value: CharacterDocument) => CharacterDocument) => apply(document));
+    const renderUnavailable = vi.fn();
     const view = Object.assign(Object.create(CharacterView.prototype) as Record<string, unknown>, { configuration: officialConfigurationFixture });
-    Object.assign(view, { document, file, flushPendingUpdate: async () => undefined, leaf: { setViewState: async () => undefined }, loadFromState: async () => undefined, contentEl: { empty: () => undefined, createDiv: () => undefined }, store: { update }, sourceIndex: { getSpeciesSummary: async () => ({ source: { sourcePath: document.origin.sourcePath, pack: 'dnd5e.origins24', type: 'race', id: 'dwarf-id', identifier: 'dwarf', name: 'Dwarf' }, ruleset: '2024' as const, advancements: [{ id: 'ancestry', type: 'ItemChoice', level: 1, hint: '', automatic: false, dependencies: [{ uuid: 'other-feature', source: { sourcePath: 'packs/_source/features/other.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'other', name: 'Other' } }, { uuid: 'unselected-feature', source: { sourcePath: 'packs/_source/features/unselected.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'unselected', name: 'Unselected' } }], raw: { configuration: { choices: 1, pool: ['other-feature', 'unselected-feature'] } } }], features: [{ advancementId: 'toughness', level: 1, automatic: true, source: { sourcePath: 'packs/_source/origins24/species/traits/dwarf/dwarven-toughness.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'dwarven-toughness', identifier: 'dwarven-toughness', name: 'Dwarven Toughness' }, hitPointModifiers: [{ perLevel: 1, source: { sourcePath: 'packs/_source/origins24/species/traits/dwarf/dwarven-toughness.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'dwarven-toughness', identifier: 'dwarven-toughness', name: 'Dwarven Toughness' } }] }, { advancementId: 'breath', level: 1, automatic: true, source: { sourcePath: 'packs/_source/features/breath-weapon.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'breath', name: 'Breath Weapon' }, uses: { maximum: '@prof', recovery: [{ period: 'lr' }] } }, { advancementId: 'unselected', level: 1, selection: { key: 'species:ancestry', value: 'unselected-feature' }, source: { sourcePath: 'packs/_source/features/unselected.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'unselected', name: 'Unselected' }, uses: { maximum: 1, recovery: [{ period: 'lr' }] } }, { advancementId: 'future', level: 5, automatic: true, source: { sourcePath: 'packs/_source/features/future.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'future', name: 'Future' }, uses: { maximum: 1, recovery: [{ period: 'lr' }] } }] }), getClassSummary: async () => classSummary, getBackgroundSummary: async () => ({ ...createSheetBackgroundSummary(document), abilityScores: { advancementId: 'asi', points: 3, cap: 2, locked: [] } }) } });
+    Object.assign(view, { document, file, renderUnavailable, flushPendingUpdate: async () => undefined, leaf: { setViewState: async () => undefined }, loadFromState: async () => undefined, contentEl: { empty: () => undefined, createDiv: () => undefined }, store: { update }, sourceIndex: { getSpeciesSummary: async () => withSyntheticAdvancementRecords({ source: { sourcePath: document.origin.sourcePath, pack: 'dnd5e.origins24', type: 'race', id: 'dwarf-id', identifier: 'dwarf', name: 'Dwarf' }, ruleset: '2024' as const, advancements: [{ id: 'ancestry', type: 'ItemChoice', level: 1, hint: '', automatic: false, dependencies: [{ uuid: 'other-feature', source: { sourcePath: 'packs/_source/features/other.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'other', name: 'Other' } }, { uuid: 'unselected-feature', source: { sourcePath: 'packs/_source/features/unselected.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'unselected', name: 'Unselected' } }], raw: { configuration: { choices: 1, pool: ['other-feature', 'unselected-feature'] } } }], features: [{ advancementId: 'toughness', level: 1, automatic: true, source: { sourcePath: 'packs/_source/origins24/species/traits/dwarf/dwarven-toughness.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'dwarven-toughness', identifier: 'dwarven-toughness', name: 'Dwarven Toughness' }, hitPointModifiers: [{ perLevel: 1, source: { sourcePath: 'packs/_source/origins24/species/traits/dwarf/dwarven-toughness.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'dwarven-toughness', identifier: 'dwarven-toughness', name: 'Dwarven Toughness' } }] }, { advancementId: 'breath', level: 1, automatic: true, source: { sourcePath: 'packs/_source/features/breath-weapon.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'breath', name: 'Breath Weapon' }, uses: { maximum: '@prof', recovery: [{ period: 'lr' }] } }, { advancementId: 'unselected', level: 1, selection: { key: 'species:ancestry', value: 'unselected-feature' }, source: { sourcePath: 'packs/_source/features/unselected.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'unselected', name: 'Unselected' }, uses: { maximum: 1, recovery: [{ period: 'lr' }] } }, { advancementId: 'future', level: 5, automatic: true, source: { sourcePath: 'packs/_source/features/future.yml', pack: 'dnd5e.origins24', type: 'feat', id: 'future', name: 'Future' }, uses: { maximum: 1, recovery: [{ period: 'lr' }] } }] }), getClassSummary: async () => withSyntheticAdvancementRecords(classSummary), getBackgroundSummary: async () => ({ ...createSheetBackgroundSummary(document), abilityScores: { advancementId: 'asi', points: 3, cap: 2, locked: [] } }) } });
     await (CharacterView.prototype as unknown as { finalizeCharacter(this: Record<string, unknown>): Promise<void> }).finalizeCharacter.call(view);
+    expect(renderUnavailable).not.toHaveBeenCalled();
     const written = update.mock.results[0]?.value;
     const finalized = await written as CharacterDocument;
     expect(finalized.classHitPoints).toEqual([{ classSourcePath: document.classProgressions![0]!.class.sourcePath, level: 1, value: 'max' }]);
@@ -2636,7 +2640,7 @@ describe('character view render state', () => {
   it('refuses to finalize a saved Weapon Mastery choice outside current training', async () => {
     const document = completeDocument({ classProgressions: [{ class: creationClass, targetLevel: 1, selections: [{ advancementId: 'mastery', kind: 'trait', selected: ['weapon:warhammer'], configuredPool: ['weapon:*'] }] }] });
     const sources = completeSources();
-    sources.class = { ...sources.class!, proficiencies: { armor: [], weapons: ['weapon:sim'], tools: [], savingThrows: [], languages: [], skills: [], choices: [] }, advancements: [{ id: 'mastery', type: 'Trait', level: 1, title: 'Weapon Mastery', hint: '', dependencies: [], raw: { configuration: { mode: 'mastery', choices: [{ count: 1, pool: ['weapon:*'] }] } } }] };
+    sources.class = withSyntheticAdvancementRecords({ ...sources.class!, proficiencies: { armor: [], weapons: ['weapon:sim'], tools: [], savingThrows: [], languages: [], skills: [], choices: [] }, advancements: [{ id: 'mastery', type: 'Trait', level: 1, title: 'Weapon Mastery', hint: '', dependencies: [], raw: { configuration: { mode: 'mastery', choices: [{ count: 1, pool: ['weapon:*'] }] } } }] });
     const file = new TFile(); file.path = 'Characters/mastery.json';
     const renderUnavailable = vi.fn();
     const update = vi.fn();
@@ -2719,7 +2723,7 @@ describe('character view render state', () => {
       abilityScores: { advancementId: 'asi', assignments: { int: 2, wis: 1 } },
       grantedFeat: { ...completeGrantedFeat, spellChoices: completeGrantedFeat.spellChoices.map((choice) => choice.advancementId === 'cantrips' ? { ...choice, selected: [guidance, sacredFlame] } : choice) as GrantedFeatSelection['spellChoices'] },
     };
-    const background = { ...acolyteSummary, grantedFeat: { ...magicInitiateSummary(), advancements: magicInitiateSummary().advancements.map((advancement) => advancement.id === 'cantrips' ? { ...advancement, raw: { type: 'ItemChoice', configuration: { type: 'spell', choices: 2, spell: { uses: { max: '1', per: 'lr', requireSlot: false } } } } } : advancement) } };
+    const background = { ...acolyteSummary, grantedFeat: { ...magicInitiateSummary(), advancements: magicInitiateSummary().advancements.map((advancement) => advancement.id === 'cantrips' ? { ...advancement, raw: { _id: advancement.id, type: 'ItemChoice', configuration: { type: 'spell', choices: 2, pool: advancement.dependencies.map((dependency) => dependency.uuid), spell: { uses: { max: '1', per: 'lr', requireSlot: false } } } } } : advancement) } };
     const classSummary = createSheetClassSummary(document) as ReturnType<typeof createSheetClassSummary> & { spellcasting: { progression: 'full'; ability: 'con'; spellSlots: { '1': number } }; features: unknown[] };
     classSummary.spellcasting = { progression: 'full', ability: 'con', spellSlots: { '1': 2 } };
     classSummary.features = [];
@@ -2738,7 +2742,7 @@ describe('character view render state', () => {
       sourceIndex: {
         getSpeciesSummary: async () => ({ source: { sourcePath: document.origin!.sourcePath, pack: 'dnd5e.origins24', type: 'race', id: 'elf-id', name: 'Elf' }, ruleset: '2024' as const, advancements: [] }),
         getClassSummary: async () => classSummary,
-        getBackgroundSummary: async () => background,
+        getBackgroundSummary: async () => ({ ...background, grantedFeat: withSyntheticAdvancementRecords(background.grantedFeat!) }),
       },
     });
 
@@ -3364,7 +3368,7 @@ function createDraftIdentityRoot(selects: Array<{ value: string; options: Array<
 }
 
 function createSheetClassSummary(document: ReturnType<typeof createSheetDocument>) {
-  return { source: { sourcePath: document.classProgressions[0].class.sourcePath, pack: 'dnd5e.classes24', type: 'class', id: 'fighter-id', identifier: 'fighter', name: 'Fighter' }, ruleset: '2024' as const, hitDie: 'd10', proficiencies: { armor: [], weapons: [], tools: [], savingThrows: ['saves:str'], languages: [], skills: [], choices: [] }, advancements: [] };
+  return withSyntheticAdvancementRecords({ source: { sourcePath: document.classProgressions[0].class.sourcePath, pack: 'dnd5e.classes24', type: 'class', id: 'fighter-id', identifier: 'fighter', name: 'Fighter' }, ruleset: '2024' as const, hitDie: 'd10', proficiencies: { armor: [], weapons: [], tools: [], savingThrows: ['saves:str'], languages: [], skills: [], choices: [] }, advancements: [] });
 }
 
 function createSheetBackgroundSummary(document: ReturnType<typeof createSheetDocument>) {
