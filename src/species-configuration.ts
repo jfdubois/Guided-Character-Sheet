@@ -2,6 +2,7 @@ import type { CharacterOriginReference, CharacterFoundryReference } from './char
 import type { SourceSnapshot } from './source-tree';
 import type { SpeciesSourceSummary } from './character-sources';
 import { isRecord, stringValues } from './foundry-utils';
+import { readFoundryAdvancement, readFoundryAdvancementChoices } from './foundry-advancement';
 import type { OfficialConfigurationContext } from './official-configuration';
 import { languageSelectorOptions, type FoundrySourceReference } from './foundry-source-catalog';
 import { setSpellChoice, setSpellcastingAbility, validateSpellChoices, type PersistedSpellChoiceSelection, type SpellChoice, type SpellChoiceOption, type SpellChoiceSelection } from './spell-configuration';
@@ -133,15 +134,18 @@ export function buildSpeciesConfiguration(summary: SpeciesSourceSummary, snapsho
         else diagnostics.push(unresolvedMessage(summary, advancement, dependency.uuid, 'grant', dependency.reason));
       }
       if (advancement.type === 'ItemGrant' && advancement.dependencies.length === 0) diagnostics.push(unsupportedMessage(summary, advancement));
-      if (!hasChoicePool(rawConfiguration)) continue;
+      if (!hasChoiceSource(rawConfiguration)) continue;
     } else if (advancement.automatic) continue;
-    if (!hasChoicePool(rawConfiguration) && !isGrant) {
+    if (!hasChoiceSource(rawConfiguration) && !isGrant) {
       if (advancement.automatic) continue;
-      diagnostics.push(unsupportedMessage(summary, advancement));
+      if (advancement.type === 'ItemChoice') supportedChoice(advancement, summary, targetLevel, diagnostics);
+      else diagnostics.push(unsupportedMessage(summary, advancement));
       continue;
     }
-    const count = choiceCount(advancement.raw);
-    const pool = new Set(poolValues(rawConfiguration));
+    const parsed = supportedChoice(advancement, summary, targetLevel, diagnostics);
+    if (parsed === undefined) continue;
+    const count = parsed.count;
+    const pool = new Set(parsed.pool);
     const options = advancement.dependencies.filter((dependency) => pool.size === 0 || pool.has(dependency.uuid)).flatMap((dependency): SpeciesChoiceOption[] => {
       if (dependency.source) {
         const feature = summary.features?.find((entry) => entry.source.id === dependency.source?.id && entry.source.sourcePath === dependency.source?.sourcePath);
@@ -154,7 +158,7 @@ export function buildSpeciesConfiguration(summary: SpeciesSourceSummary, snapsho
       return isSupportedSelector(dependency.uuid, official) ? [{ value: dependency.uuid, label: selectorLabel(dependency.uuid, official), source: selectorReference(dependency.uuid, advancement.raw) }] : [];
     });
     for (const dependency of advancement.dependencies.filter((entry) => !entry.source && !isSupportedSelector(entry.uuid, official))) diagnostics.push(unresolvedMessage(summary, advancement, dependency.uuid, 'choice', isMalformedSelector(dependency.uuid) ? 'malformed selector' : 'unsupported selector'));
-    if (count === undefined || options.length === 0) { diagnostics.push(unsupportedMessage(summary, advancement)); continue; }
+    if (options.length === 0) { diagnostics.push(unsupportedMessage(summary, advancement)); continue; }
     choices.push({ key, level: advancement.level, label: choiceLabel(advancement, pool), count, source: { id: advancement.id, type: advancement.type }, options, selected: [], ...(advancement.requiresChoice === undefined ? {} : { requiresChoice: advancement.requiresChoice }), raw: advancement.raw });
   }
   const spellChoices = projectSpeciesSpellChoices(summary, spellAdvancements, diagnostics);
@@ -181,8 +185,9 @@ function projectSpeciesSpellChoices(summary: SpeciesSourceSummary, advancements:
   const result: SpellChoice[] = [];
   const listChoices = new Map<string, SpellChoice>();
   for (const advancement of advancements) {
-    const count = choiceCount(advancement.raw);
-    if (count === undefined || advancement.spellLevel === undefined || advancement.spellLists === undefined || advancement.spellLists.length === 0 || advancement.abilityOptions === undefined) {
+    const parsed = supportedChoice(advancement, summary, advancement.level, diagnostics);
+    const count = parsed?.count;
+    if (count === undefined || count === 0 || advancement.spellLevel === undefined || advancement.spellLists === undefined || advancement.spellLists.length === 0 || advancement.abilityOptions === undefined) {
       diagnostics.push(unresolvedMessage(summary, advancement, 'spell:*', 'choice', 'unsupported spell restriction'));
       continue;
     }
@@ -541,15 +546,17 @@ function isValidReference(reference: SpeciesRecordReference): boolean { return r
 function isValidOriginReference(origin: CharacterOriginReference): boolean { return origin.sourcePath.trim().length > 0 && origin.identifier.trim().length > 0 && origin.id.trim().length > 0; }
 
 function toRecordReference(source: { id: string; type: string; name?: string }): SpeciesRecordReference { return { id: source.id, type: source.type, ...(source.name ? { name: source.name } : {}) }; }
-function choiceCount(raw: Record<string, unknown>): number | undefined {
-  const configuration = raw.configuration;
-  if (!isRecord(configuration)) return undefined;
-  const choices = configuration.choices;
-  const value = Array.isArray(choices) && isRecord(choices[0]) ? choices[0].count : isRecord(choices) ? Object.values(choices).find((entry) => isRecord(entry) && typeof entry.count === 'number') && (Object.values(choices).find((entry) => isRecord(entry) && typeof entry.count === 'number') as Record<string, unknown>).count : choices;
-  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
+function supportedChoice(advancement: SpeciesSourceSummary['advancements'][number], summary: SpeciesSourceSummary, targetLevel: number, diagnostics: string[]): { count: number; pool: string[]; groups: Array<{ level: number; count: number }> } | undefined {
+  const decoded = readFoundryAdvancement(advancement.raw, { sourcePath: summary.source.sourcePath, ruleset: summary.ruleset, ...(advancement.requiresChoice === undefined ? {} : { parentChoice: advancement.requiresChoice }) });
+  const choice = readFoundryAdvancementChoices(decoded);
+  if (!choice.supported) { diagnostics.push(choice.diagnostic); return undefined; }
+  const groups = choice.groups.filter((group) => group.level <= targetLevel);
+  return { count: decoded.supported && decoded.configuration.type === 'spell' ? groups.at(-1)?.count ?? 0 : groups.reduce((total, group) => total + group.count, 0), pool: [...new Set(choice.groups.flatMap((group) => group.pool))], groups };
 }
-function hasChoicePool(configuration: Record<string, unknown>): boolean { return Array.isArray(configuration.choices) ? configuration.choices.length > 0 : isRecord(configuration.choices) ? Object.keys(configuration.choices).length > 0 : typeof configuration.choices === 'number' && Array.isArray(configuration.pool); }
-function poolValues(configuration: Record<string, unknown>): string[] { const choices = configuration.choices; const groups = Array.isArray(choices) ? choices : isRecord(choices) ? Object.values(choices) : []; const nested = groups.flatMap((group) => isRecord(group) && Array.isArray(group.pool) ? group.pool.filter((value): value is string => typeof value === 'string') : []); return nested.length > 0 ? nested : stringValues(configuration.pool); }
+function hasChoiceSource(configuration: Record<string, unknown>): boolean { return Array.isArray(configuration.choices) ? configuration.choices.length > 0 : isRecord(configuration.choices) ? Object.keys(configuration.choices).length > 0 : configuration.choices !== undefined; }
+function poolValues(configuration: Record<string, unknown>): string[] {
+  return Array.isArray(configuration.pool) ? configuration.pool.flatMap((entry) => typeof entry === 'string' ? [entry] : isRecord(entry) && typeof entry.uuid === 'string' ? [entry.uuid] : []) : [];
+}
 function isSpellChoiceConfiguration(configuration: Record<string, unknown>): boolean { return configuration.type === 'spell'; }
 function isDeferredSpellChoice(configuration: Record<string, unknown>): boolean {
   if (!isSpellChoiceConfiguration(configuration) || poolValues(configuration).length > 0 || !isRecord(configuration.restriction)) return false;

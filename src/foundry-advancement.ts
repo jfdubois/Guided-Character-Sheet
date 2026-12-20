@@ -11,6 +11,10 @@ export type FoundryAdvancementRead =
   | { supported: true; id: string; type: string; level?: number; classRestriction?: string; configuration: Record<string, unknown>; raw: Record<string, unknown>; provenance: FoundryAdvancementProvenance }
   | { supported: false; diagnostic: string; raw?: Record<string, unknown>; provenance: FoundryAdvancementProvenance };
 
+export interface FoundryChoiceGroup { level: number; count: number; pool: string[]; replacement: boolean; }
+export type FoundryChoiceRead = { supported: true; groups: FoundryChoiceGroup[]; mode?: string } | { supported: false; diagnostic: string };
+export type FoundryGrantRead = { supported: true; uuids: string[] } | { supported: false; diagnostic: string };
+
 const SUPPORTED_TYPES = new Set(['AbilityScoreImprovement', 'HitPoints', 'ItemChoice', 'ItemGrant', 'ScaleValue', 'Size', 'Subclass', 'Trait']);
 const validUuid = (value: unknown): boolean => typeof value === 'string' && value.length > 0 && !/\s/.test(value);
 
@@ -71,4 +75,47 @@ export function readFoundryAdvancement(raw: unknown, provenance: FoundryAdvancem
     raw,
     provenance,
   };
+}
+
+/** Read source-backed ItemChoice schedules and Trait choice groups after decoding. */
+export function readFoundryAdvancementChoices(advancement: FoundryAdvancementRead): FoundryChoiceRead {
+  if (!advancement.supported) return { supported: false, diagnostic: advancement.diagnostic };
+  const config = advancement.configuration;
+  const fail = (reason: string): FoundryChoiceRead => ({ supported: false, diagnostic: `${advancement.provenance.sourcePath}: advancement ${advancement.id} (${advancement.type}) ${reason}` });
+  if (advancement.type === 'ItemChoice') {
+    if (!isRecord(config.choices)) return fail('has no level-keyed choice count');
+    if (!Array.isArray(config.pool)) return fail('has no ItemChoice pool');
+    if (config.pool.some((entry) => !isRecord(entry) || !validUuid(entry.uuid))) return fail('has unsupported ItemChoice pool');
+    const pool = config.pool.map((entry) => (entry as { uuid: string }).uuid);
+    const groups: FoundryChoiceGroup[] = [];
+    for (const [rawLevel, rawChoice] of Object.entries(config.choices)) {
+      const level = Number(rawLevel);
+      if (!Number.isInteger(level) || level < 0 || !isRecord(rawChoice) || typeof rawChoice.count !== 'number' || !Number.isInteger(rawChoice.count) || rawChoice.count < 0) return fail(`has unsupported choice schedule at level ${rawLevel}`);
+      if (rawChoice.replacement === true) return fail(`uses unsupported replacement choices at level ${rawLevel}`);
+      groups.push({ level, count: rawChoice.count, pool, replacement: false });
+    }
+    if (groups.length === 0) return fail('has an empty choice schedule');
+    return { supported: true, groups: groups.sort((a, b) => a.level - b.level) };
+  }
+  if (advancement.type === 'Trait') {
+    if (!Array.isArray(config.choices) || config.choices.length === 0) return fail('has no structured Trait choice groups');
+    const groups: FoundryChoiceGroup[] = [];
+    for (const [index, rawChoice] of config.choices.entries()) {
+      if (!isRecord(rawChoice) || typeof rawChoice.count !== 'number' || !Number.isInteger(rawChoice.count) || rawChoice.count < 1 || !Array.isArray(rawChoice.pool) || rawChoice.pool.some((entry) => typeof entry !== 'string')) return fail(`has unsupported Trait choice group ${index}`);
+      groups.push({ level: advancement.level ?? 0, count: rawChoice.count, pool: rawChoice.pool as string[], replacement: false });
+    }
+    return { supported: true, groups, ...(typeof config.mode === 'string' ? { mode: config.mode } : {}) };
+  }
+  return fail('does not define supported choices');
+}
+
+/** Preserve original UUID strings from an ItemGrant's decoded source entries. */
+export function readFoundryItemGrant(advancement: FoundryAdvancementRead): FoundryGrantRead {
+  if (!advancement.supported) return { supported: false, diagnostic: advancement.diagnostic };
+  const fail = (reason: string): FoundryGrantRead => ({ supported: false, diagnostic: `${advancement.provenance.sourcePath}: advancement ${advancement.id} (ItemGrant) ${reason}` });
+  if (advancement.type !== 'ItemGrant') return fail('is not an ItemGrant');
+  const items = advancement.configuration.items;
+  if (!Array.isArray(items)) return fail('has no items array');
+  if (items.some((entry) => !isRecord(entry) || !validUuid(entry.uuid))) return fail('has unsupported items');
+  return { supported: true, uuids: items.map((entry) => (entry as { uuid: string }).uuid) };
 }

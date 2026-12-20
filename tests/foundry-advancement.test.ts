@@ -1,9 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { readFoundryAdvancement } from '../src/foundry-advancement';
+import { readFoundryAdvancement, readFoundryAdvancementChoices, readFoundryItemGrant } from '../src/foundry-advancement';
 
 const provenance = { sourcePath: 'packs/_source/classes/test.yml', ruleset: '2024' as const, parentChoice: { key: 'class:grant', value: 'Compendium.dnd5e.classfeatures.Item.feature' } };
 
 describe('Foundry advancement reader', () => {
+  it('projects canonical and legacy ItemChoice schedules and UUID pools', () => {
+    const old = readFoundryAdvancement({ _id: 'choice', type: 'ItemChoice', configuration: { choices: { 1: 2 }, pool: ['spell-a'] } }, provenance);
+    const current = readFoundryAdvancement({ _id: 'choice', type: 'ItemChoice', configuration: { choices: { 1: { count: 2 } }, pool: [{ uuid: 'spell-a', sort: 0 }] } }, provenance);
+    expect(readFoundryAdvancementChoices(old)).toMatchObject({ supported: true, groups: [{ level: 1, count: 2, pool: ['spell-a'] }] });
+    expect(readFoundryAdvancementChoices(current)).toMatchObject({ supported: true, groups: [{ level: 1, count: 2, pool: ['spell-a'] }] });
+  });
+
+  it('rejects unsupported choice replacement with source provenance', () => {
+    const read = readFoundryAdvancement({ _id: 'choice', type: 'ItemChoice', configuration: { choices: { 1: { count: 1, replacement: true } }, pool: [] } }, provenance);
+    expect(readFoundryAdvancementChoices(read)).toMatchObject({ supported: false, diagnostic: expect.stringContaining('unsupported replacement') });
+  });
+
+  it('rejects missing counts and distinguishes missing grants from an empty grant list', () => {
+    const noCount = readFoundryAdvancement({ _id: 'choice', type: 'ItemChoice', configuration: { pool: [] } }, provenance);
+    expect(readFoundryAdvancementChoices(noCount)).toMatchObject({ supported: false, diagnostic: expect.stringContaining('choice count') });
+    const missing = readFoundryAdvancement({ _id: 'grant', type: 'ItemGrant', configuration: {} }, provenance);
+    expect(readFoundryItemGrant(missing)).toMatchObject({ supported: false, diagnostic: expect.stringContaining('no items array') });
+    const empty = readFoundryAdvancement({ _id: 'grant', type: 'ItemGrant', configuration: { items: [] } }, provenance);
+    expect(readFoundryItemGrant(empty)).toEqual({ supported: true, uuids: [] });
+  });
+
+  it('projects Trait expertise mode and pool', () => {
+    const read = readFoundryAdvancement({ _id: 'trait', type: 'Trait', configuration: { mode: 'expertise', choices: [{ count: 2, pool: ['skills:*'] }] } }, provenance);
+    expect(readFoundryAdvancementChoices(read)).toMatchObject({ supported: true, mode: 'expertise', groups: [{ count: 2, pool: ['skills:*'] }] });
+  });
   it('normalizes legacy and canonical ItemChoice pool and count encodings', () => {
     const old = readFoundryAdvancement({ _id: 'choice', type: 'ItemChoice', level: 1, configuration: { choices: { 1: 2, 5: 1 }, pool: ['Compendium.dnd5e.feats.Item.a'] } }, provenance);
     const current = readFoundryAdvancement({ _id: 'choice', type: 'ItemChoice', level: 1, configuration: { choices: { 1: { count: 2 }, 5: { count: 1 } }, pool: [{ uuid: 'Compendium.dnd5e.feats.Item.a', sort: 0 }] } }, provenance);

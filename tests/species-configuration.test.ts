@@ -9,7 +9,16 @@ import type { SpellChoice } from '../src/spell-configuration';
 import type { FoundrySourceReference, FoundrySpellSummary } from '../src/foundry-source-catalog';
 
 const snapshot = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', commit: 'a'.repeat(40), systemVersion: '6.0.0' };
-function buildSpeciesConfiguration(summary: Parameters<typeof buildSpeciesConfigurationCore>[0], snapshot: Parameters<typeof buildSpeciesConfigurationCore>[1], targetLevel = 1) { return buildSpeciesConfigurationCore(summary, snapshot, targetLevel, officialConfigurationFixture); }
+function buildSpeciesConfiguration(summary: Parameters<typeof buildSpeciesConfigurationCore>[0], snapshot: Parameters<typeof buildSpeciesConfigurationCore>[1], targetLevel = 1) {
+  const synthetic = { ...summary, advancements: summary.advancements.map((advancement) => {
+    const raw: Record<string, unknown> = { _id: advancement.id, type: advancement.type, ...advancement.raw };
+    const configuration = isRecord(raw.configuration) ? { ...raw.configuration } : {};
+    if (advancement.type === 'Trait' && typeof configuration.choices === 'number') configuration.choices = [{ count: configuration.choices, pool: configuration.pool }];
+    return { ...advancement, raw: { ...raw, configuration } };
+  }) };
+  return buildSpeciesConfigurationCore(synthetic, snapshot, targetLevel, officialConfigurationFixture);
+}
+function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
 const origin = { sourcePath: 'packs/_source/origins24/species/elf.yml', identifier: 'elf', id: 'elf-id' };
 const summary: SpeciesSourceSummary = { source: { sourcePath: origin.sourcePath, pack: 'dnd5e.origins24', type: 'race', id: origin.id, identifier: origin.identifier, name: 'Elf' }, ruleset: '2024', advancements: [] };
 

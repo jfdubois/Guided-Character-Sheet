@@ -2,13 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { buildClassConfiguration, getLevelOneDerivedSpellChoices, mergeClassSelection, restoreClassConfiguration, setClassSelection, toClassProgressionSelection, validateClassConfiguration, type ClassAdvancementSelection } from '../src/class-configuration';
 import type { ClassSourceSummary } from '../src/character-sources';
 import { createPinnedSourceIndex } from './support/pinned-foundry-source';
+import { createCharacterDocument, parseCharacterDocument, withClassProgression, withOrigin, withRuleset } from '../src/character-model';
 
 const snapshot = { owner: 'foundryvtt', repo: 'dnd5e', branch: '6.0.x', commit: 'a'.repeat(40), systemVersion: '6.0.0' };
 const ref = (id: string, type: string, name = id) => ({ sourcePath: `packs/_source/${type}/${id}.yml`, pack: `dnd5e.${type}s`, type, id, name });
 
 function summary(advancements: ClassSourceSummary['advancements']): ClassSourceSummary {
-  return { source: { ...ref('wizard-id', 'class', 'Wizard'), identifier: 'wizard' }, ruleset: '2024', hitDie: 'd6', advancements };
+  return { source: { ...ref('wizard-id', 'class', 'Wizard'), identifier: 'wizard' }, ruleset: '2024', hitDie: 'd6', advancements: advancements.map((advancement) => {
+    const raw: Record<string, unknown> = { _id: advancement.id, type: advancement.type, ...advancement.raw };
+    const configuration = isRecord(raw.configuration) ? { ...raw.configuration } : {};
+    if (advancement.type === 'Trait' && typeof configuration.choices === 'number') configuration.choices = [{ count: configuration.choices, pool: Array.isArray(configuration.pool) ? configuration.pool : [] }];
+    return { ...advancement, raw: { ...raw, configuration } };
+  }) };
 }
+
+function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
 
 describe('class configuration', () => {
   it('projects wizard level-one cantrips and spellbook choices without prepared choices', () => {
@@ -182,7 +190,8 @@ describe('class configuration', () => {
     expect(expertise).toHaveLength(1);
     expect(expertise[0]).toMatchObject({ advancementId: 'expertise', mode: 'expertise', configuredPool: ['skills:*'], selected: [] });
     expect(result.advancements.map((advancement) => advancement.id)).toEqual(['expertise']);
-    const selected = setClassSelection(result, { ...expertise[0]!, selected: ['skills:arc', 'skills:ste'] });
+    const withProficiency = { ...result, summary: { ...result.summary, proficiencies: { armor: [], weapons: [], tools: [], savingThrows: [], languages: [], skills: ['skills:arc', 'skills:ste'], choices: [] } } };
+    const selected = setClassSelection(withProficiency, { ...expertise[0]!, selected: ['skills:arc', 'skills:ste'] });
     expect(selected.selections).toEqual(expect.arrayContaining([expect.objectContaining({ advancementId: 'expertise', kind: 'expertise', selected: ['skills:arc', 'skills:ste'] })]));
   });
 
@@ -224,9 +233,9 @@ describe('class configuration', () => {
     expect(() => setClassSelection(result, { advancementId: 'spell', kind: 'spell', selectionRole: 'known-spells', selected: [ref('other', 'spell')] })).toThrow(/value/);
   });
 
-  it('accepts item pools stored under numbered Foundry choice groups', () => {
+  it('diagnoses unsupported item pools stored under numbered Foundry choice groups', () => {
     const source = buildClassConfiguration(summary([{ id: 'style', type: 'ItemChoice', level: 1, title: 'Fighting style', hint: '', dependencies: [{ uuid: 'Compendium.dnd5e.classfeatures.defense', source: ref('defense', 'classfeatures', 'Defense') }], raw: { configuration: { choices: { '1': { count: 1, pool: ['Compendium.dnd5e.classfeatures.defense'] } }, type: 'feat' } } }]), snapshot, 1);
-    expect(() => setClassSelection(source, { advancementId: 'style', kind: 'item', selected: [ref('defense', 'classfeatures', 'Defense')] })).not.toThrow();
+    expect(source.diagnostics).toEqual(expect.arrayContaining([expect.stringContaining('style (ItemChoice) has no ItemChoice pool')]));
   });
 
   it('enforces cardinality for nested Trait choice arrays', () => {
@@ -278,7 +287,7 @@ describe('class configuration', () => {
     const cantrip = { ...ref('cantrip', 'spells', 'Produce Flame'), type: 'spell' as const, level: 0, spellLists: ['druid'] };
     const result = buildClassConfiguration(summary([
       { id: 'primal-order', type: 'ItemChoice', level: 1, title: 'Primal Order', hint: '', dependencies: [{ uuid: 'Compendium.dnd5e.classfeatures24.Item.magician', source: magician }], raw: { configuration: { choices: 1, type: 'feat', pool: ['Compendium.dnd5e.classfeatures24.Item.magician'] } } },
-      { id: 'magician-cantrip', type: 'ItemChoice', level: 1, title: 'Primal Order: Magician', hint: '', spellLevel: 0, spellLists: ['druid'], dependencies: [{ uuid: 'cantrip', source: cantrip }], requiresChoice: { key: 'class:primal-order', value: `Compendium.${magician.pack}.Item.${magician.id}` }, raw: { configuration: { choices: 1, type: 'spell', restriction: { level: 0, list: ['class:druid'] } } } },
+      { id: 'magician-cantrip', type: 'ItemChoice', level: 1, title: 'Primal Order: Magician', hint: '', spellLevel: 0, spellLists: ['druid'], dependencies: [{ uuid: 'cantrip', source: cantrip }], requiresChoice: { key: 'class:primal-order', value: `Compendium.${magician.pack}.Item.${magician.id}` }, raw: { configuration: { choices: 1, type: 'spell', pool: [], restriction: { level: 0, list: ['class:druid'] } } } },
     ]), snapshot, 1);
     expect(result.choices.map((entry) => entry.advancementId)).toEqual(['primal-order']);
     expect(validateClassConfiguration(result, { class: result.class, summary: result.summary, configuration: result, snapshot })).toEqual([]);
@@ -330,6 +339,21 @@ describe('class configuration', () => {
     const restored = restoreClassConfiguration({ ...saved, selections: [...saved.selections, { advancementId: 'missing', kind: 'item', selected: [ref('gone', 'feat', 'Gone')] }] }, { summary: source.summary, snapshot, class: source.class, configuration: source });
     expect(validateClassConfiguration(restored, { summary: source.summary, snapshot, class: source.class, configuration: source })).toEqual(expect.arrayContaining([expect.stringContaining('Unknown class advancement')]));
     expect(restored.selections.at(-1)).toMatchObject({ advancementId: 'missing', selected: [{ id: 'gone' }] });
+  });
+
+  it('keeps saved Foundry identity, advancement IDs, and UUID strings byte-equivalent through restore', () => {
+    const uuid = 'Compendium.dnd5e.classfeatures.Item.defense';
+    const defense = ref('defense', 'classfeatures', 'Defense');
+    const classSummary = summary([{ id: 'style', type: 'ItemChoice', level: 1, title: 'Style', hint: '', dependencies: [{ uuid, source: defense }], raw: { configuration: { choices: 1, pool: [uuid] } } }]);
+    classSummary.source.sourcePath = 'packs/_source/classes24/wizard/wizard.yml';
+    const configuration = buildClassConfiguration(classSummary, snapshot, 1);
+    const selected = setClassSelection(configuration, { advancementId: 'style', kind: 'item', selected: [defense] });
+    const saved = withClassProgression(withOrigin(withRuleset(createCharacterDocument('Synthetic', snapshot), '2024'), { sourcePath: 'packs/_source/origins24/species/human.yml', identifier: 'human', id: 'human' }), toClassProgressionSelection(selected));
+    const parsed = parseCharacterDocument(JSON.parse(JSON.stringify(saved)));
+    const restored = restoreClassConfiguration(parsed.classProgressions![0]!, { class: configuration.class, summary: configuration.summary, configuration, snapshot });
+    expect(JSON.stringify(toClassProgressionSelection(restored))).toBe(JSON.stringify(parsed.classProgressions![0]));
+    expect(JSON.stringify(parsed.foundry)).toBe(JSON.stringify(saved.foundry));
+    expect(uuid).toBe(configuration.summary.advancements[0]?.dependencies[0]?.uuid);
   });
 
   it('merges one changed selection without clearing other class choices', () => {
