@@ -69,6 +69,36 @@ describe('source store', () => {
     expect(adapter.files.get('Characters/Hero.md')).toBe('character sentinel');
   });
 
+  it('repairs a legacy 6.0.0 pack-only install to the 6.0.6 metadata snapshot without touching characters', async () => {
+    const adapter = memoryAdapter();
+    const base = 'plugins/guided-character-sheet';
+    const store = new SourceStore(adapter, base);
+    const legacySnapshot = { ...snapshot, commit: 'b'.repeat(40), systemVersion: '6.0.0' };
+    adapter.files.set('Characters/Hero.md', 'character sentinel');
+    await store.download(request, [{ path: 'packs/_source/races/human.yml', sha: 'a'.repeat(40) }], legacySnapshot,
+      async () => new TextEncoder().encode('legacy pack bytes').buffer);
+    await expect(store.readSnapshotState(request)).resolves.toMatchObject({ state: 'legacy-pack-only', snapshot: legacySnapshot });
+
+    const source: Record<string, string> = {
+      'system.json': JSON.stringify({ id: 'dnd5e', version: '6.0.6', packs: [{ name: 'Races', path: 'packs/races', type: 'Item' }] }),
+      'module/config.mjs': 'DND5E.skills = { acr: { label: "Acrobatics", ability: "dex" } }; DND5E.languages = { standard: { label: "Standard", children: { common: "Common" } } }; DND5E.currencies = { gp: { label: "Gold", conversion: 1 } }; DND5E.defaultCurrency = "gp";',
+      'lang/en.json': JSON.stringify({ DND5E: { SkillAcr: 'Acrobatics' } }),
+      'LICENSE.txt': 'Synthetic license notice',
+      'packs/_source/races/human.yml': 'synthetic current pack bytes',
+    };
+    const currentBytes = new Map(Object.entries(source).map(([path, text]) => [path, new TextEncoder().encode(text).buffer]));
+    const currentEntries = await Promise.all([...currentBytes].map(async ([path, bytes]) => ({ path, sha: await gitBlob(bytes) })));
+    const currentSnapshot = { ...snapshot, commit: 'd'.repeat(40), systemVersion: '6.0.6' };
+    await store.download(request, currentEntries, currentSnapshot, async (entry) => currentBytes.get(entry.path)!, { verifyGitBlobs: true });
+
+    const loaded = await store.readConfiguration(request);
+    expect(loaded.snapshot).toEqual(currentSnapshot);
+    expect(loaded.configuration.snapshot).toEqual(currentSnapshot);
+    expect(loaded.configuration.snapshot.systemVersion).toBe('6.0.6');
+    expect(adapter.files.get(`${base}/sources/packs/_source/races/human.yml`)).toEqual(currentBytes.get('packs/_source/races/human.yml'));
+    expect(adapter.files.get('Characters/Hero.md')).toBe('character sentinel');
+  });
+
   it('refuses to create a configuration from a legacy pack-only manifest', async () => {
     const adapter = memoryAdapter();
     const store = new SourceStore(adapter, 'plugins/guided-character-sheet');

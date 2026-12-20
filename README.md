@@ -32,6 +32,20 @@ hash. The supported source version is currently dnd5e 6.0.x; older installed
 pack downloads remain usable and can be refreshed to obtain the metadata.
 Downloaded JavaScript or TypeScript is not executed as plugin code.
 
+### Source compatibility
+
+The supported source range is dnd5e 6.0.x. The canonical tested snapshot is
+commit `28f35531021bb07609c79c4cbbb9b7e7c2744bf9` (system version 6.0.6).
+Versions before 6.0.0 and source lines outside 6.0.x are untested and are not
+claimed as compatible. An older pack-only installation can be repaired by
+requesting a source refresh; migration tests use synthetic data to cover the
+6.0.0-to-6.0.6 metadata transition.
+
+The 2024 source audit currently reports seven unresolved UUIDs: six Fighter
+Fighting Style feats (Blind Fighting, Dueling, Interception, Protection,
+Thrown Weapon Fighting, and Unarmed Fighting) and Monk Self Restoration. They
+remain visible source gaps and are not synthesized by the plugin.
+
 ## License and attribution
 
 This plugin is distributed under the [MIT License](LICENSE). Foundry VTT D&D
