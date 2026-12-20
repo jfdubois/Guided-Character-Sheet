@@ -305,7 +305,7 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
         type: decoded.supported ? decoded.type : 'Unsupported',
         title: typeof entry.title === 'string' ? entry.title : entry.type,
         hint: typeof entry.hint === 'string' ? entry.hint : '',
-        dependencies,
+        dependencies: decoded.supported ? dependencies : [{ uuid: candidate.id, source: null, reason: decoded.diagnostic }],
         ...(spellMetadata?.valid === true ? { spellLevel: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists, abilityOptions: stringValues(isRecord(configuration.spell) ? configuration.spell.ability : undefined) } : {}),
         raw: entry,
       });
