@@ -8,6 +8,7 @@ import { projectStartingEquipment, type EquipmentPackageSummary } from './equipm
 import { readFoundryActivities, readFoundryUsesDiagnostic, type FoundryActivitySummary, type FoundryUsesSummary } from './foundry-activity-summary';
 import { normalizeFoundryDescription } from './foundry-description';
 import { formatFoundryIdentifier, readFoundryScaleValue, type FoundryScaleValue } from './foundry-scale-value';
+import { readFoundryAdvancement } from './foundry-advancement';
 
 export interface CharacterSourceOption {
   name: string;
@@ -291,7 +292,8 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
     for (const candidate of entries) {
       const entry = candidate.value;
       if (!isRecord(entry) || typeof candidate.id !== 'string' || typeof entry.type !== 'string') continue;
-      const configuration = isRecord(entry.configuration) ? entry.configuration : {};
+      const decoded = readFoundryAdvancement({ ...entry, _id: candidate.id }, { sourcePath: source.sourcePath, ruleset });
+      const configuration = decoded.supported ? decoded.configuration : {};
       const spellMetadata = readSpellAdvancementMetadata(configuration);
       let dependencies = spellMetadata?.valid === true && spellPoolValues(configuration).length === 0
         ? (await catalog.searchSpells({ ruleset, level: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists })).map((spell) => ({ uuid: `Compendium.${spell.pack}.Item.${spell.id}`, source: spell, ...(spell.description === undefined ? {} : { description: spell.description }) }))
@@ -300,7 +302,7 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
       rememberDependencySources(dependencies);
       advancements.push({
         id: candidate.id,
-        type: entry.type,
+        type: decoded.supported ? decoded.type : 'Unsupported',
         title: typeof entry.title === 'string' ? entry.title : entry.type,
         hint: typeof entry.hint === 'string' ? entry.hint : '',
         dependencies,
@@ -377,7 +379,8 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
         if (!isRecord(value) || typeof value._id !== 'string' || typeof value.type !== 'string' || (value.level !== undefined && typeof value.level !== 'number') || (value.hint !== undefined && typeof value.hint !== 'string')) {
           throw new Error(`Invalid advancement entry at ${context} system.advancement[${index}]`);
         }
-        const configuration = isRecord(value.configuration) ? value.configuration : undefined;
+        const decoded = readFoundryAdvancement(value, { sourcePath: context, ruleset, ...(requiresChoice === undefined ? {} : { parentChoice: requiresChoice }) });
+        const configuration = decoded.supported ? decoded.configuration : undefined;
         const automatic = configuration === undefined || !hasConfiguredChoice(configuration);
         const spellMetadata = configuration === undefined ? undefined : readSpellAdvancementMetadata(configuration);
         let dependencies: ResolvedSourceDependency[] = [];
@@ -405,7 +408,7 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
         rememberDependencySources(dependencies);
         advancements.push({
           id: value._id,
-          type: value.type,
+          type: decoded.supported ? decoded.type : 'Unsupported',
           level: typeof value.level === 'number' ? value.level : 0,
           hint: value.hint ?? '',
           automatic,
@@ -538,7 +541,8 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
           const featureKey = `${context}:${value._id}`;
           if (visitedFeatureAdvancements.has(featureKey)) continue;
           visitedFeatureAdvancements.add(featureKey);
-          const configuration = isRecord(value.configuration) ? value.configuration : {};
+          const decoded = readFoundryAdvancement(value, { sourcePath: context, ruleset, ...(requiresChoice === undefined ? {} : { parentChoice: requiresChoice }) });
+          const configuration = decoded.supported ? decoded.configuration : {};
           const spellMetadata = readClassSpellAdvancementMetadata(configuration, system);
           let dependencies = spellMetadata?.valid === true && spellPoolValues(configuration).length === 0
             ? (await catalog.searchSpells({ ruleset, level: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists })).map((spell) => ({ uuid: `Compendium.${spell.pack}.Item.${spell.id}`, source: spell, ...(spell.description === undefined ? {} : { description: spell.description }) }))
@@ -554,7 +558,7 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
           if (value.type === 'ItemChoice' && configuration.type === 'spell' && spellMetadata?.valid !== true) dependencies = [...dependencies, { uuid: 'spell:*', source: null, reason: 'unsupported spell restriction' }];
           rememberDependencySources(dependencies);
           const level = sourceAdvancementLevel(value, configuration, inheritedLevel);
-          advancements.push({ id: value._id, type: value.type, level, title: typeof value.title === 'string' ? value.title : value.type, hint: typeof value.hint === 'string' ? value.hint : '', dependencies, ...(spellMetadata?.valid === true ? { spellLevel: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists, abilityOptions: spellMetadata.abilityOptions } : {}), ...(requiresChoice === undefined ? {} : { requiresChoice }), raw: value });
+          advancements.push({ id: value._id, type: decoded.supported ? decoded.type : 'Unsupported', level, title: typeof value.title === 'string' ? value.title : value.type, hint: typeof value.hint === 'string' ? value.hint : '', dependencies: decoded.supported ? dependencies : [{ uuid: value._id, source: null, reason: decoded.diagnostic }], ...(spellMetadata?.valid === true ? { spellLevel: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists, abilityOptions: spellMetadata.abilityOptions } : {}), ...(requiresChoice === undefined ? {} : { requiresChoice }), raw: value });
           for (const dependency of dependencies) {
             if (!dependency.source || dependency.uuid.includes(':')) continue;
             const nested = sourceRecords.get(dependency.source.sourcePath) ?? catalog.getRaw(dependency.source.sourcePath);
@@ -572,7 +576,8 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
         if (!isRecord(entry) || typeof entry._id !== 'string' || typeof entry.type !== 'string' || (entry.level !== undefined && typeof entry.level !== 'number') || (entry.title !== undefined && typeof entry.title !== 'string') || (entry.hint !== undefined && typeof entry.hint !== 'string') || (entry.classRestriction !== undefined && typeof entry.classRestriction !== 'string')) {
           throw new Error(`Invalid advancement entry at ${sourcePath} system.advancement[${index}]`);
         }
-        const configuration = isRecord(entry.configuration) ? entry.configuration : {};
+        const decoded = readFoundryAdvancement(entry, { sourcePath, ruleset });
+        const configuration = decoded.supported ? decoded.configuration : {};
         const spellMetadata = readClassSpellAdvancementMetadata(configuration, system);
         let dependencies = entry.type === 'Subclass' && subclassDependencies.length > 0
           ? subclassDependencies
@@ -592,7 +597,7 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
         }
         rememberDependencySources(dependencies);
         const advancementLevel = sourceAdvancementLevel(entry, configuration, 0);
-        advancements.push({ id: entry._id, type: entry.type, level: advancementLevel, title: typeof entry.title === 'string' ? entry.title : entry.type, hint: typeof entry.hint === 'string' ? entry.hint : '', ...(entry.classRestriction === undefined ? {} : { classRestriction: entry.classRestriction }), dependencies, ...(spellMetadata?.valid === true ? { spellLevel: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists, abilityOptions: spellMetadata.abilityOptions } : {}), raw: entry });
+        advancements.push({ id: entry._id, type: decoded.supported ? decoded.type : 'Unsupported', level: advancementLevel, title: typeof entry.title === 'string' ? entry.title : entry.type, hint: typeof entry.hint === 'string' ? entry.hint : '', ...(entry.classRestriction === undefined ? {} : { classRestriction: entry.classRestriction }), dependencies: decoded.supported ? dependencies : [{ uuid: entry._id, source: null, reason: decoded.diagnostic }], ...(spellMetadata?.valid === true ? { spellLevel: spellMetadata.spellLevel, spellLists: spellMetadata.spellLists, abilityOptions: spellMetadata.abilityOptions } : {}), raw: entry });
         for (const dependency of dependencies) {
           const feature = dependency.source === null ? undefined : catalog.getRaw(dependency.source.sourcePath);
           const cantrip = feature === undefined ? undefined : grantedCantripMetadata(feature);
@@ -638,10 +643,11 @@ export function createSourceIndex(adapter: SourceReaderAdapter, sourceRoot: stri
       const advancements: ClassAdvancementSummary[] = [];
       for (const [index, entry] of entries.entries()) {
         if (!isRecord(entry) || typeof entry._id !== 'string' || typeof entry.type !== 'string') throw new Error(`Invalid advancement entry at ${sourcePath} system.advancement[${index}]`);
-        const configuration = isRecord(entry.configuration) ? entry.configuration : {};
+        const decoded = readFoundryAdvancement(entry, { sourcePath, ruleset });
+        const configuration = decoded.supported ? decoded.configuration : {};
       const dependencies = await catalog.resolveDependencies(configuration, ruleset);
         rememberDependencySources(dependencies);
-        advancements.push({ id: entry._id, type: entry.type, level: typeof entry.level === 'number' ? entry.level : 0, title: typeof entry.title === 'string' ? entry.title : entry.type, hint: typeof entry.hint === 'string' ? entry.hint : '', dependencies, raw: entry });
+        advancements.push({ id: entry._id, type: decoded.supported ? decoded.type : 'Unsupported', level: decoded.supported ? decoded.level ?? 0 : 0, title: typeof entry.title === 'string' ? entry.title : entry.type, hint: typeof entry.hint === 'string' ? entry.hint : '', dependencies: decoded.supported ? dependencies : [{ uuid: entry._id, source: null, reason: decoded.diagnostic }], raw: entry });
       }
       const skills: string[] = []; const languages: string[] = []; const tools: string[] = []; const languageChoices: BackgroundLanguageChoice[] = [];
       for (const advancement of advancements.filter((entry) => entry.type === 'Trait')) {
